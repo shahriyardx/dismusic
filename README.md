@@ -1,93 +1,64 @@
-[![Downloads](https://static.pepy.tech/personalized-badge/dismusic?period=total&units=abbreviation&left_color=blue&right_color=brightgreen&left_text=Downloads)](https://pepy.tech/project/dismusic)
 # dismusic
 
-Music cog for discord bots. Supports YouTube, YoutubeMusic, SoundCloud and Spotify.
+[![CI](https://github.com/shahriyardx/dismusic/actions/workflows/ci.yml/badge.svg)](https://github.com/shahriyardx/dismusic/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/dismusic)](https://pypi.org/project/dismusic)
+[![Python](https://img.shields.io/pypi/pyversions/dismusic)](https://pypi.org/project/dismusic)
+[![Docs](https://readthedocs.org/projects/dismusic/badge/?version=latest)](https://dismusic.readthedocs.io)
+[![Downloads](https://static.pepy.tech/badge/dismusic)](https://pepy.tech/project/dismusic)
 
-# Installation
+Slash-command music for [discord.py](https://github.com/Rapptz/discord.py), powered by
+[Lavalink](https://lavalink.dev) v4. It supports YouTube, YouTube Music, SoundCloud and Spotify (via LavaSrc).
 
-```sh
-python3 -m pip install dismusic
+**[Documentation](https://dismusic.readthedocs.io)**
+
+## Quickstart
+
+```bash
+uv add dismusic                                 # or: pip install dismusic
+docker compose -f lavalink/compose.yml up -d    # from this repo: Lavalink 4 + YouTube plugin
 ```
-
-or from Github (Might be unstable)
-
-```sh
-python3 -m pip install git+https://github.com/shahriyardx/dismusic.git
-```
-
-# Usage
 
 ```python
+import discord
 from discord.ext import commands
 
-bot = commands.Bot(command_prefix='..')
+import dismusic
 
-bot.lavalink_nodes = [
-    {"host": "losingtime.dpaste.org", "port": 2124, "password": "SleepingOnTrains"},
-    # Can have multiple nodes here
-]
 
-# If you want to use spotify search
-bot.spotify_credentials = {
-    'client_id': 'CLIENT_ID_HERE',
-    'client_secret': 'CLIENT_SECRET_HERE'
-}
+class Bot(commands.Bot):
+    def __init__(self) -> None:
+        super().__init__(command_prefix=commands.when_mentioned, intents=discord.Intents.default())
 
-bot.load_extension('dismusic')
-bot.run('TOKEN')
+    async def setup_hook(self) -> None:
+        node = dismusic.Node(uri="http://localhost:2333", password="youshallnotpass")
+        await self.add_cog(dismusic.Music(self, nodes=[node]))
+        await self.tree.sync()
+
+
+Bot().run("TOKEN")
 ```
 
-# Commands
+## Commands
 
-**connect** - `Connect to vc` \
-**disconnect** - `Disconnect from vc`
+`/play` `/join` `/leave` `/pause` `/resume` `/skip` `/stop` `/seek` `/volume` `/loop` `/nowplaying`
+`/queue` `/shuffle` `/remove` `/clear`
 
-**play** - `Play a song or playlist` \
-**pause** - `Pause player` \
-**resume** - `Resume player`
+See the [command reference](https://dismusic.readthedocs.io/en/latest/commands.html),
+[events](https://dismusic.readthedocs.io/en/latest/events.html) and how to
+[build your own commands](https://dismusic.readthedocs.io/en/latest/custom-commands.html).
 
-**seek** - `Seek player` \
-**nowplaying** - `Now playing` \
-**queue** - `See queue` \
-**volume** - `Set volume` \
-**loop** - `Loop song/playlist`
+## Development
 
-> Filter commands coming soon.
-
-# Events
-
-Events that this library dispatches
-
-```py
-on_dismusic_player_connect(player):
-    # When player connects to a voice channel
-
-on_dismusic_player_stop(player):
-    # When player gets disconnected
-
-on_dismusic_track_start(player, track):
-    # When a song start playing
-
-on_dismusic_track_end(player, track):
-    # When a song finished
-
-on_dismusic_track_exception(player, track):
-    # When song stops due to any exception
-
-on_dismusic_track_stuck(player, track):
-    # When a song gets stuck
-
-on_dismusic_player_pause(player):
-    # When player gets paused
-
-on_dismusic_player_resume(player):
-    # When player gets resumed
-
-on_dismusic_player_seek(player, previous_position, current_position):
-    # When player seeks
+```bash
+uv sync                                         # install with dev tools
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest tests/unit                        # fast, no network
+docker compose -f lavalink/compose.yml up -d
+uv run pytest                                   # + integration tests against real Lavalink
+uv run --group docs sphinx-autobuild docs docs/_build/html
 ```
 
-# Lavalink Configs
-Find configs here [https://lavalink.darrennathanael.com/](https://lavalink.darrennathanael.com/)
+## License
 
-[Join Discord](https://discord.gg/7SaE8v2) For any kind of help
+MIT
