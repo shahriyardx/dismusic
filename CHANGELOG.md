@@ -18,6 +18,7 @@ Complete rewrite for discord.py 2.x and Lavalink v4.
 - `DISMUSIC_TIMEOUT` was replaced by `Player.idle_timeout`.
 
 ### Added
+- Choose which commands to register with `Music(..., commands=...)` or `exclude=...`.
 - `/stop`, `/shuffle`, `/remove` and `/clear`, and a `from` option on `/play`.
 - Button-based queue pagination.
 - Permission checks (Connect, Speak, full channels) and Stage channel support.

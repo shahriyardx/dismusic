@@ -14,6 +14,25 @@ dismusic.Node(
 Pass several nodes to spread load. New players go to the available node with the fewest players. Nodes
 that fail to connect at startup are logged and skipped. Startup fails only if **none** connect.
 
+## Choosing commands
+
+Register only the commands you want. Use `commands=` to list the ones to keep, or `exclude=` to list
+the ones to drop:
+
+```python
+dismusic.Music(bot, nodes, commands={"play", "skip", "queue", "leave"})
+dismusic.Music(bot, nodes, exclude={"volume", "seek"})
+```
+
+Names come from `dismusic.Music.COMMAND_NAMES`. An unknown name raises `ValueError`, so typos fail at
+startup. Commands you leave out are never registered with Discord. Playback features such as
+announcements, idle disconnect and events keep working.
+
+:::{note}
+`load_extension("dismusic")` always registers every command. To choose commands, use `add_cog` as shown
+above.
+:::
+
 ## Player settings
 
 `Player` settings are class attributes. Change them once at startup:

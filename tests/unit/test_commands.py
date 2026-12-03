@@ -1,3 +1,5 @@
+import asyncio
+
 import discord
 from discord.ext import commands
 
@@ -35,3 +37,46 @@ def test_nodes_from_bot_attribute() -> None:
     bot = commands.Bot(command_prefix=[], intents=discord.Intents.default())
     bot.lavalink_nodes = [{"uri": "http://a:2333", "password": "p"}]  # type: ignore[attr-defined]
     assert [n.uri for n in Music(bot).pool.nodes] == ["http://a:2333"]
+
+
+def make_bot() -> commands.Bot:
+    return commands.Bot(command_prefix=[], intents=discord.Intents.default())
+
+
+NODES = [Node(uri="http://localhost:2333", password="x")]
+
+
+def test_command_names_constant() -> None:
+    assert Music.COMMAND_NAMES == EXPECTED
+
+
+def test_choose_commands() -> None:
+    cog = Music(make_bot(), NODES, commands={"play", "skip"})
+    assert {c.name for c in cog.get_app_commands()} == {"play", "skip"}
+
+
+def test_exclude_commands() -> None:
+    cog = Music(make_bot(), NODES, exclude={"volume", "seek"})
+    assert {c.name for c in cog.get_app_commands()} == EXPECTED - {"volume", "seek"}
+
+
+def test_filter_is_per_instance() -> None:
+    Music(make_bot(), NODES, commands={"play"})
+    assert len(Music(make_bot(), NODES).get_app_commands()) == len(EXPECTED)
+
+
+def test_unknown_command_names_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError, match="plya"):
+        Music(make_bot(), NODES, commands={"plya"})
+    with pytest.raises(ValueError, match="nope"):
+        Music(make_bot(), NODES, exclude={"nope"})
+
+
+async def test_only_chosen_commands_reach_the_tree() -> None:
+    bot = make_bot()
+    cog = Music(bot, NODES, commands={"play", "queue"})
+    cog.pool.connect = lambda: asyncio.sleep(0)  # type: ignore[method-assign]
+    await bot.add_cog(cog)
+    assert {c.name for c in bot.tree.get_commands()} == {"play", "queue"}
