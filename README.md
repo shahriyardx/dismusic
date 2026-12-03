@@ -1,64 +1,109 @@
 # dismusic
 
+![dismusic — Slash-command music for discord.py](docs/assets/dismusic-banner.webp)
+
 [![CI](https://github.com/shahriyardx/dismusic/actions/workflows/ci.yml/badge.svg)](https://github.com/shahriyardx/dismusic/actions/workflows/ci.yml)
-[![PyPI](https://img.shields.io/pypi/v/dismusic)](https://pypi.org/project/dismusic)
-[![Python](https://img.shields.io/pypi/pyversions/dismusic)](https://pypi.org/project/dismusic)
-[![Docs](https://readthedocs.org/projects/dismusic/badge/?version=latest)](https://dismusic.readthedocs.io)
-[![Downloads](https://static.pepy.tech/badge/dismusic)](https://pepy.tech/project/dismusic)
+[![PyPI](https://img.shields.io/pypi/v/dismusic)](https://pypi.org/project/dismusic/)
+[![Python](https://img.shields.io/pypi/pyversions/dismusic)](https://pypi.org/project/dismusic/)
+[![Docs](https://readthedocs.org/projects/dismusic/badge/?version=latest)](https://dismusic.readthedocs.io/)
 
-Slash-command music for [discord.py](https://github.com/Rapptz/discord.py), powered by
-[Lavalink](https://lavalink.dev) v4. It supports YouTube, YouTube Music, SoundCloud and Spotify (via LavaSrc).
+dismusic adds server-only music slash commands to a discord.py bot. It connects directly to Lavalink v4, which handles audio streaming.
 
-**[Documentation](https://dismusic.readthedocs.io)**
+- Play tracks and playlists from YouTube, YouTube Music and SoundCloud. Spotify requires the LavaSrc plugin.
+- Manage playback and browse the queue with buttons.
+- Register the commands you want, or build your own with the playback API and reusable voice checks.
 
 ## Quickstart
 
+**Requires Python 3.11+, discord.py 2.5+ and Lavalink v4.** The example below uses Docker Compose to run Lavalink and uv to run the bot.
+
+### Run the example bot
+
 ```bash
-uv add dismusic                                 # or: pip install dismusic
-docker compose -f lavalink/compose.yml up -d    # from this repo: Lavalink 4 + YouTube plugin
+git clone https://github.com/shahriyardx/dismusic.git
+cd dismusic
+cp .env.example .env
 ```
 
+Set `DISCORD_TOKEN` in `.env`. Set `DEV_GUILD_ID` to your test server ID to sync commands there during development. Invite the bot to that server and give it **View Channel**, **Connect** and **Speak** in the voice channel.
+
+```bash
+docker compose -f lavalink/compose.yml up -d --wait
+uv run python examples/bot.py
+```
+
+The bundled Lavalink config installs the YouTube plugin. If plugin installation fails with a permission error, ensure the container user can write to `lavalink/plugins/`.
+
+Join a voice channel and try `/play <song name or URL>`.
+
+### Add dismusic to an existing bot
+
+```bash
+pip install dismusic
+# Or, in a uv project:
+uv add dismusic
+```
+
+Add this method to your existing `commands.Bot` subclass. Set `LAVALINK_URI` and `LAVALINK_PASSWORD` in the bot's environment to match your server.
+
 ```python
-import discord
-from discord.ext import commands
+import os
 
 import dismusic
+from discord.ext import commands
 
 
 class Bot(commands.Bot):
-    def __init__(self) -> None:
-        super().__init__(command_prefix=commands.when_mentioned, intents=discord.Intents.default())
-
     async def setup_hook(self) -> None:
-        node = dismusic.Node(uri="http://localhost:2333", password="youshallnotpass")
+        node = dismusic.Node(
+            uri=os.environ["LAVALINK_URI"],
+            password=os.environ["LAVALINK_PASSWORD"],
+        )
         await self.add_cog(dismusic.Music(self, nodes=[node]))
         await self.tree.sync()
-
-
-Bot().run("TOKEN")
 ```
+
+If your bot already syncs its command tree, load the cog before that sync.
+
+### Choose which commands to register
+
+By default, the cog registers all 15 commands. Replace the cog constructor in the example with either of these:
+
+```python
+dismusic.Music(self, nodes=[node], commands={"play", "skip", "queue", "leave"})
+dismusic.Music(self, nodes=[node], exclude={"volume", "seek"})
+```
+
+`commands` keeps only the listed names. `exclude` removes the listed names. Use names from `dismusic.Music.COMMAND_NAMES` without the leading slash.
 
 ## Commands
 
-`/play` `/join` `/leave` `/pause` `/resume` `/skip` `/stop` `/seek` `/volume` `/loop` `/nowplaying`
-`/queue` `/shuffle` `/remove` `/clear`
+| Purpose | Commands |
+| --- | --- |
+| Voice | `/join`, `/leave` |
+| Playback | `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/seek`, `/volume`, `/nowplaying` |
+| Queue | `/queue`, `/loop`, `/shuffle`, `/remove`, `/clear` |
 
-See the [command reference](https://dismusic.readthedocs.io/en/latest/commands.html),
-[events](https://dismusic.readthedocs.io/en/latest/events.html) and how to
-[build your own commands](https://dismusic.readthedocs.io/en/latest/custom-commands.html).
+## Documentation
+
+- [Getting started](https://dismusic.readthedocs.io/en/latest/getting-started.html)
+- [Configuration and source plugins](https://dismusic.readthedocs.io/en/latest/configuration.html)
+- [Command reference](https://dismusic.readthedocs.io/en/latest/commands.html)
+- [Custom commands](https://dismusic.readthedocs.io/en/latest/custom-commands.html) and [events](https://dismusic.readthedocs.io/en/latest/events.html)
+- [Changelog and upgrade notes](https://dismusic.readthedocs.io/en/latest/changelog.html)
 
 ## Development
 
 ```bash
-uv sync                                         # install with dev tools
-uv run ruff check . && uv run ruff format --check .
+uv sync --frozen
+uv run ruff check .
+uv run ruff format --check .
 uv run mypy
-uv run pytest tests/unit                        # fast, no network
-docker compose -f lavalink/compose.yml up -d
-uv run pytest                                   # + integration tests against real Lavalink
-uv run --group docs sphinx-autobuild docs docs/_build/html
+uv run pytest tests/unit
 ```
+
+With the bundled Lavalink server running, use `uv run pytest tests/integration` to run the integration suite. Build the docs with `uv run --group docs sphinx-build -W docs docs/_build/html`.
 
 ## License
 
-MIT
+[MIT](LICENSE)
