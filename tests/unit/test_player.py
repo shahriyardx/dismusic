@@ -1,0 +1,187 @@
+"""Player tests with a fake node and fake discord.py objects."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import AsyncIterator
+from types import SimpleNamespace
+from typing import Any
+
+import pytest
+from factories import make_track, track_payload
+
+from dismusic import LavalinkError, LoopMode, NothingIsPlaying, Player, Track
+
+
+class FakeNode:
+    def __init__(self) -> None:
+        self.players: dict[int, Any] = {}
+        self.updates: list[dict[str, Any]] = []
+        self.destroyed: list[int] = []
+        self.fail = False
+
+    async def update_player(self, guild_id: int, payload: dict[str, Any]) -> None:
+        await asyncio.sleep(0)  # yield like a real request would
+        if self.fail:
+            raise LavalinkError("down")
+        self.updates.append(payload)
+
+    async def destroy_player(self, guild_id: int) -> None:
+        self.destroyed.append(guild_id)
+
+    @property
+    def played(self) -> list[str | None]:
+        return [u["track"]["encoded"] for u in self.updates if "track" in u]
+
+
+def end_event(track: Track, reason: str) -> dict[str, Any]:
+    return {"type": "TrackEndEvent", "track": track_payload(track.identifier), "reason": reason}
+
+
+@pytest.fixture
+async def env() -> AsyncIterator[SimpleNamespace]:
+    events: list[tuple[Any, ...]] = []
+
+    async def change_voice_state(**kwargs: Any) -> None:
+        pass
+
+    guild = SimpleNamespace(id=1, get_channel=lambda _: None, change_voice_state=change_voice_state)
+    channel = SimpleNamespace(
+        guild=guild,
+        members=[SimpleNamespace(bot=False)],
+        _get_voice_client_key=lambda: (1, "guild_id"),
+    )
+    client = SimpleNamespace(
+        dispatch=lambda *args: events.append(args),
+        _connection=SimpleNamespace(_remove_voice_client=lambda _: None),
+    )
+    node = FakeNode()
+    player = Player(client, channel, node=node)  # type: ignore[arg-type]
+    player.idle_timeout = 3600
+    yield SimpleNamespace(player=player, node=node, events=events)
+    if player._idle_task:
+        player._idle_task.cancel()
+
+
+async def test_enqueue_plays_then_advances_and_stops(env) -> None:
+    a, b = make_track("a"), make_track("b")
+    assert await env.player.enqueue([a, b]) == 2
+    await env.player._on_event(end_event(a, "finished"))
+    assert env.player.current == b
+    await env.player._on_event(end_event(b, "finished"))
+    assert env.player.current is None
+    assert env.node.played == ["enc-a", "enc-b", None]
+
+
+async def test_concurrent_enqueue_does_not_replace(env) -> None:
+    a, b = make_track("a"), make_track("b")
+    await asyncio.gather(env.player.enqueue([a]), env.player.enqueue([b]))
+    assert env.node.played == ["enc-a"]
+    assert list(env.player.queue) == [b]
+
+
+async def test_track_loop_repeats_but_never_a_failed_track(env) -> None:
+    a, b = make_track("a"), make_track("b")
+    env.player.queue.loop = LoopMode.TRACK
+    await env.player.enqueue([a, b])
+    await env.player._on_event(end_event(a, "finished"))
+    assert env.player.current == a
+    await env.player._on_event(end_event(a, "loadFailed"))
+    assert env.player.current == b
+
+
+@pytest.mark.parametrize("reason", ["stopped", "replaced", "cleanup"])
+async def test_non_advancing_end_reasons(env, reason) -> None:
+    a, b = make_track("a"), make_track("b")
+    await env.player.enqueue([a, b])
+    await env.player._on_event(end_event(a, reason))
+    assert env.player.current == a
+
+
+async def test_stale_track_end_is_ignored(env) -> None:
+    a, b, c = make_track("a"), make_track("b"), make_track("c")
+    await env.player.enqueue([a, b, c])
+    await env.player.skip()  # a -> b, then a's late "finished" arrives
+    await env.player._on_event(end_event(a, "finished"))
+    assert env.player.current == b
+
+
+async def test_skip_with_nothing_playing_raises(env) -> None:
+    with pytest.raises(NothingIsPlaying):
+        await env.player.skip()
+
+
+async def test_stuck_track_moves_on(env) -> None:
+    a, b = make_track("a"), make_track("b")
+    await env.player.enqueue([a, b])
+    await env.player._on_event({"type": "TrackStuckEvent", "track": track_payload("a")})
+    assert env.player.current == b
+    assert env.events[-1][0] == "dismusic_track_stuck"
+
+
+async def test_failed_play_does_not_leave_player_busy(env) -> None:
+    env.node.fail = True
+    with pytest.raises(LavalinkError):
+        await env.player.enqueue([make_track("a")])
+    assert not env.player.playing
+
+
+async def test_stop_clears_queue_and_stays_connected(env) -> None:
+    await env.player.enqueue([make_track("a"), make_track("b")])
+    await env.player.stop()
+    assert not env.player.playing and not env.player.queue
+    assert env.node.played[-1] is None and env.node.destroyed == []
+
+
+async def test_voice_sent_once_both_halves_arrive(env) -> None:
+    await env.player.on_voice_server_update({"token": "t", "endpoint": "e", "guild_id": "1"})
+    assert env.node.updates == []
+    await env.player.on_voice_state_update({"channel_id": "55", "session_id": "s"})
+    assert env.node.updates[-1] == {
+        "voice": {"token": "t", "endpoint": "e", "sessionId": "s", "channelId": "55"}
+    }
+    assert env.player.connected
+
+
+async def test_null_endpoint_is_ignored(env) -> None:
+    await env.player.on_voice_state_update({"channel_id": "55", "session_id": "s"})
+    await env.player.on_voice_server_update({"token": "t", "endpoint": None, "guild_id": "1"})
+    assert env.node.updates == []
+
+
+async def test_kick_tears_down_exactly_once(env) -> None:
+    await env.player.enqueue([make_track("a")])
+    await env.player.on_voice_state_update({"channel_id": None, "session_id": "s"})
+    await env.player.disconnect()
+    assert env.node.destroyed == [1] and 1 not in env.node.players
+    assert [e[0] for e in env.events].count("dismusic_player_stop") == 1
+    assert not env.player.playing
+
+
+async def test_idle_timer_follows_playback_and_listeners(env) -> None:
+    env.player.refresh_idle_timer()
+    assert env.player._idle_task is not None  # nothing playing
+    await env.player.enqueue([make_track("a")])
+    assert env.player._idle_task is None
+    env.player.channel.members = [SimpleNamespace(bot=True)]  # only bots left
+    env.player.refresh_idle_timer()
+    assert env.player._idle_task is not None
+
+
+async def test_idle_timeout_disconnects(env) -> None:
+    env.player.idle_timeout = 0
+    env.player.refresh_idle_timer()
+    await asyncio.sleep(0.05)
+    assert env.node.destroyed == [1]
+
+
+async def test_position_is_estimated_clamped_and_frozen_when_paused(env) -> None:
+    track = make_track("a")
+    await env.player.enqueue([track])
+    env.player._update_state({"position": 179_999, "time": 0, "connected": True, "ping": 1})
+    await asyncio.sleep(0.01)
+    assert env.player.position == track.length
+    await env.player.pause()
+    frozen = env.player.position
+    await asyncio.sleep(0.01)
+    assert env.player.position == frozen

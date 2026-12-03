@@ -1,0 +1,34 @@
+from dismusic import __version__
+
+project = "dismusic"
+author = "Md Shahriyar Alam"
+copyright = f"2022, {author}"
+release = __version__
+
+extensions = [
+    "myst_parser",
+    "sphinx.ext.autodoc",
+    "sphinx.ext.intersphinx",
+    "sphinx.ext.napoleon",
+    "sphinx_copybutton",
+]
+
+myst_enable_extensions = ["colon_fence", "deflist"]
+myst_heading_anchors = 3
+autodoc_member_order = "bysource"
+autodoc_typehints = "description"
+intersphinx_mapping = {
+    "python": ("https://docs.python.org/3", None),
+    "discord": ("https://discordpy.readthedocs.io/en/stable", None),
+}
+
+html_theme = "furo"  # light/dark follows the OS, with a toggle in the header
+html_title = f"dismusic {release}"
+html_static_path: list[str] = []
+html_theme_options = {
+    "source_repository": "https://github.com/shahriyardx/dismusic",
+    "source_branch": "main",
+    "source_directory": "docs/",
+    "light_css_variables": {"color-brand-primary": "#5865F2", "color-brand-content": "#5865F2"},
+    "dark_css_variables": {"color-brand-primary": "#8B95F7", "color-brand-content": "#8B95F7"},
+}

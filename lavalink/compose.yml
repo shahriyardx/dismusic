@@ -1,0 +1,18 @@
+services:
+  lavalink:
+    image: ghcr.io/lavalink-devs/lavalink:4.2.2
+    restart: unless-stopped
+    environment:
+      - _JAVA_OPTIONS=-Xmx1G
+      - LAVALINK_PASSWORD=${LAVALINK_PASSWORD:-youshallnotpass}
+    volumes:
+      - ./application.yml:/opt/Lavalink/application.yml:ro
+      # Bind mount: the image runs as a non-root user, which can't write to a fresh named volume.
+      - ./plugins:/opt/Lavalink/plugins
+    ports:
+      - "2333:2333"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- --header=\"Authorization: $$LAVALINK_PASSWORD\" http://localhost:2333/version || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30

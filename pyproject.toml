@@ -1,0 +1,76 @@
+[project]
+name = "dismusic"
+dynamic = ["version"]
+description = "Drop-in slash-command music cog for discord.py bots, powered by Lavalink."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Md Shahriyar Alam", email = "contact@shahriyar.dev" }]
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp>=3.9",
+    "discord.py>=2.5,<3",
+]
+keywords = ["discord", "discord.py", "music", "music-bot", "lavalink", "slash-commands"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Framework :: AsyncIO",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Multimedia :: Sound/Audio :: Players",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Source = "https://github.com/shahriyardx/dismusic"
+Issues = "https://github.com/shahriyardx/dismusic/issues"
+Documentation = "https://dismusic.readthedocs.io"
+Changelog = "https://github.com/shahriyardx/dismusic/blob/main/CHANGELOG.md"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "python-dotenv>=1",
+    "ruff>=0.8",
+]
+docs = [
+    "furo>=2024.8.6",
+    "myst-parser>=4",
+    "sphinx>=8",
+    "sphinx-copybutton>=0.5",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/dismusic/_version.py"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+
+[tool.mypy]
+strict = true
+packages = ["dismusic"]
+mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]
+markers = ["integration: needs a running Lavalink server (LAVALINK_URI)"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["ignore:.audioop. is deprecated:DeprecationWarning"]
