@@ -22,6 +22,17 @@ lavalink:
       vimeo: true
       http: true
       local: false
+    filters: # all on by default; listed so it's clear what /filter relies on
+      volume: true
+      equalizer: true
+      karaoke: true
+      timescale: true
+      tremolo: true
+      vibrato: true
+      distortion: true
+      rotation: true
+      channelMix: true
+      lowPass: true
     bufferDurationMs: 400
     frameBufferDurationMs: 5000
     playerUpdateInterval: 5

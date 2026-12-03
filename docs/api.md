@@ -11,14 +11,22 @@ Playback
 
 .. autoclass:: dismusic.Player
    :members: queue, current, playing, connected, position, paused, volume, announce_channel,
-             idle_timeout, max_queue_size, enqueue, skip, stop, pause, resume, seek, set_volume,
-             disconnect
+             idle_timeout, max_queue_size, filters, enqueue, skip, stop, pause, resume, seek,
+             set_volume, add_filter, remove_filter, set_filters, clear_filters, disconnect
 
 .. autoclass:: dismusic.Queue
    :members:
 
 .. autoclass:: dismusic.LoopMode
    :members:
+
+.. autoclass:: dismusic.Filter
+   :members:
+
+.. autodata:: dismusic.playback.filters.PRESETS
+   :no-value:
+
+.. autofunction:: dismusic.playback.filters.combine
 
 Lavalink
 --------

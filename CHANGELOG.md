@@ -2,6 +2,16 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## 2.1.0
+
+### Added
+- Audio filters: 23 presets (bass boost, nightcore, 8D, karaoke and more), plus custom speed and
+  pitch. They stack, stay on across tracks and survive Lavalink reconnects.
+- A `/filter` command group: `add`, `remove`, `clear`, `list`, `speed` and `pitch`.
+- `Player.add_filter`, `remove_filter`, `set_filters` and `clear_filters`, the `Filter` class and
+  `PRESETS` for use in code.
+- `/nowplaying` shows the active filters, and position tracking accounts for speed changes.
+
 ## 2.0.0
 
 Complete rewrite for discord.py 2.x and Lavalink v4.

@@ -185,3 +185,44 @@ async def test_position_is_estimated_clamped_and_frozen_when_paused(env) -> None
     frozen = env.player.position
     await asyncio.sleep(0.01)
     assert env.player.position == frozen
+
+
+async def test_filters_stack_replace_remove_and_clear(env) -> None:
+    from dismusic import PRESETS, Filter
+
+    await env.player.add_filter(PRESETS["nightcore"])
+    await env.player.add_filter(PRESETS["8d"])
+    await env.player.add_filter(Filter.speed(1.5))
+    assert list(env.player.filters) == ["nightcore", "8d", "speed"]
+    assert env.node.updates[-1]["filters"]["timescale"] == {"speed": 1.5, "pitch": 1.25}
+
+    await env.player.add_filter(PRESETS["nightcore"])  # re-adding moves it last, so it wins
+    assert list(env.player.filters) == ["8d", "speed", "nightcore"]
+    assert env.node.updates[-1]["filters"]["timescale"]["speed"] == 1.2
+
+    assert await env.player.remove_filter("8d")
+    assert not await env.player.remove_filter("8d")
+    assert "rotation" not in env.node.updates[-1]["filters"]
+
+    await env.player.clear_filters()
+    assert env.player.filters == {} and env.node.updates[-1] == {"filters": {}}
+
+
+async def test_failed_filter_update_keeps_old_filters(env) -> None:
+    from dismusic import PRESETS
+
+    await env.player.add_filter(PRESETS["soft"])
+    env.node.fail = True
+    with pytest.raises(LavalinkError):
+        await env.player.add_filter(PRESETS["8d"])
+    assert list(env.player.filters) == ["soft"]
+
+
+async def test_position_accounts_for_speed(env) -> None:
+    from dismusic import Filter
+
+    await env.player.enqueue([make_track("a", length=10_000_000)])
+    await env.player.add_filter(Filter.speed(2.0))
+    env.player._update_state({"position": 0})
+    await asyncio.sleep(0.1)
+    assert 180 <= env.player.position <= 400  # ~2x the ~100 ms elapsed

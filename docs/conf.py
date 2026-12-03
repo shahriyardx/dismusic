@@ -1,4 +1,19 @@
-from dismusic import __version__
+import json
+from pathlib import Path
+
+from dismusic import PRESETS, __version__
+from dismusic.playback.filters import combine
+
+# Generate the presets table from code so the docs can't drift from it.
+_rows = [
+    f"| `{f.name}` | {f.description} | `{json.dumps(combine([f]), separators=(',', ':'))}` |"
+    for f in PRESETS.values()
+]
+_generated = Path(__file__).parent / "_generated"
+_generated.mkdir(exist_ok=True)
+(_generated / "presets.md").write_text(
+    "| Preset | Effect | Lavalink payload |\n|---|---|---|\n" + "\n".join(_rows) + "\n"
+)
 
 project = "dismusic"
 author = "Md Shahriyar Alam"
@@ -25,6 +40,7 @@ intersphinx_mapping = {
 html_theme = "furo"  # light/dark follows the OS, with a toggle in the header
 html_title = f"dismusic {release}"
 html_static_path: list[str] = []
+exclude_patterns = ["_build", "_generated"]
 html_theme_options = {
     "source_repository": "https://github.com/shahriyardx/dismusic",
     "source_branch": "main",

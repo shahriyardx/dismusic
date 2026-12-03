@@ -12,8 +12,8 @@ from discord.ext import commands
 
 from ..errors import DismusicError, LavalinkError
 from ..lavalink import Node, SearchSource, Track
-from ..playback import LoopMode, Player, Pool
-from ..ui import QueueView, now_playing_embed, track_link
+from ..playback import PRESETS, Filter, LoopMode, Player, Pool
+from ..ui import QueueView, filters_embed, now_playing_embed, track_link
 from .checks import (
     get_player,
     require_user_voice_channel,
@@ -261,6 +261,77 @@ class Music(commands.Cog):
         get_player(interaction).queue.clear()
         await interaction.response.send_message("Cleared the queue. 🧹")
 
+    # ----- filters --------------------------------------------------------
+
+    filter = app_commands.Group(
+        name="filter",
+        description="Audio filters like bass boost and nightcore.",
+        guild_only=True,
+        allowed_contexts=app_commands.AppCommandContext(guild=True),
+    )
+
+    @filter.command(name="add", description="Apply a filter. Filters stack.")
+    @app_commands.describe(preset="The filter to apply")
+    @app_commands.choices(
+        preset=[
+            app_commands.Choice(name=f"{f.name} · {f.description}", value=f.name)
+            for f in PRESETS.values()
+        ]
+    )
+    @requires_player()
+    async def filter_add(self, interaction: discord.Interaction, preset: str) -> None:
+        await get_player(interaction).add_filter(PRESETS[preset])
+        await interaction.response.send_message(f"Applied **{preset}**. 🎛️")
+
+    @filter.command(name="remove", description="Remove one active filter.")
+    @app_commands.describe(name="An active filter")
+    @requires_player()
+    async def filter_remove(self, interaction: discord.Interaction, name: str) -> None:
+        if not await get_player(interaction).remove_filter(name):
+            await interaction.response.send_message(f"**{name}** isn't active.", ephemeral=True)
+            return
+        await interaction.response.send_message(f"Removed **{name}**.")
+
+    @filter_remove.autocomplete("name")
+    async def _active_filter_names(
+        self, interaction: discord.Interaction, current: str
+    ) -> list[app_commands.Choice[str]]:
+        player = interaction.guild.voice_client if interaction.guild else None
+        names = player.filters if isinstance(player, Player) else {}
+        return [
+            app_commands.Choice(name=name, value=name)
+            for name in names
+            if current.lower() in name.lower()
+        ][:25]
+
+    @filter.command(name="clear", description="Remove all filters.")
+    @requires_player()
+    async def filter_clear(self, interaction: discord.Interaction) -> None:
+        await get_player(interaction).clear_filters()
+        await interaction.response.send_message("Cleared all filters.")
+
+    @filter.command(name="list", description="Show active and available filters.")
+    @requires_player()
+    async def filter_list(self, interaction: discord.Interaction) -> None:
+        embed = filters_embed(get_player(interaction))
+        await interaction.response.send_message(embed=embed, ephemeral=True)
+
+    @filter.command(name="speed", description="Change tempo without changing pitch.")
+    @app_commands.describe(value="1.0 is normal; 0.5 is half speed, 2.0 is double")
+    @requires_player()
+    async def filter_speed(
+        self, interaction: discord.Interaction, value: app_commands.Range[float, 0.25, 3.0]
+    ) -> None:
+        await _apply_custom(interaction, Filter.speed(value), value)
+
+    @filter.command(name="pitch", description="Change pitch without changing tempo.")
+    @app_commands.describe(value="1.0 is normal; 0.5 is an octave down, 2.0 an octave up")
+    @requires_player()
+    async def filter_pitch(
+        self, interaction: discord.Interaction, value: app_commands.Range[float, 0.25, 3.0]
+    ) -> None:
+        await _apply_custom(interaction, Filter.pitch(value), value)
+
     # ----- errors & listeners --------------------------------------------
 
     async def cog_app_command_error(
@@ -307,6 +378,17 @@ class Music(commands.Cog):
 
 
 Music.COMMAND_NAMES = frozenset(c.name for c in Music.__cog_app_commands__)
+
+
+async def _apply_custom(interaction: discord.Interaction, flt: Filter, value: float) -> None:
+    """Apply a value-based filter; 1.0 means "back to normal", so remove it instead."""
+    player = get_player(interaction)
+    if value == 1.0:
+        await player.remove_filter(flt.name)
+        await interaction.response.send_message(f"Reset **{flt.name}** to normal.")
+    else:
+        await player.add_filter(flt)
+        await interaction.response.send_message(f"Set **{flt.name}** to x{value:g}. 🎛️")
 
 
 def _queued_message(tracks: list[Track], added: int, playlist: str | None) -> str:

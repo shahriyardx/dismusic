@@ -22,6 +22,7 @@ async def setup_hook(self):
 
 getting-started
 commands
+filters
 configuration
 events
 custom-commands

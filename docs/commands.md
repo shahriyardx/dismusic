@@ -20,6 +20,7 @@ ephemeral messages. You can register only some of them; see
 | `/shuffle` | Shuffle the queue. | Same channel |
 | `/remove <position>` | Remove a track from the queue. | Same channel |
 | `/clear` | Clear the queue; keep the current track. | Same channel |
+| `/filter add\|remove\|clear\|list\|speed\|pitch` | Audio filters, see {doc}`filters`. | Same channel |
 
 ## Behaviour
 

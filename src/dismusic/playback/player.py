@@ -12,6 +12,7 @@ import discord
 
 from ..errors import LavalinkError, NothingIsPlaying
 from ..lavalink import Track
+from .filters import Filter, combine, speed_factor
 from .queue import Queue
 
 if TYPE_CHECKING:
@@ -51,6 +52,9 @@ class Player(discord.VoiceProtocol):
         self.paused = False
         #: Volume in percent (Lavalink accepts 0-1000).
         self.volume = 100
+        #: Active filters by name, in the order they were applied.
+        self.filters: dict[str, Filter] = {}
+        self._speed = 1.0
 
         self._position = 0
         self._position_at = time.monotonic()
@@ -85,7 +89,7 @@ class Player(discord.VoiceProtocol):
             return 0
         if self.paused:
             return self._position
-        elapsed = int((time.monotonic() - self._position_at) * 1000)
+        elapsed = int((time.monotonic() - self._position_at) * 1000 * self._speed)
         return min(self._position + elapsed, self.current.length)
 
     def _set_position(self, position: int) -> None:
@@ -217,6 +221,31 @@ class Player(discord.VoiceProtocol):
         await self.node.update_player(self.guild.id, {"volume": volume})
         self.volume = volume
 
+    # ----- filters --------------------------------------------------------
+
+    async def set_filters(self, filters: Iterable[Filter]) -> None:
+        """Replace all active filters. An empty iterable removes every filter."""
+        active = {f.name: f for f in filters}
+        await self.node.update_player(self.guild.id, {"filters": combine(active.values())})
+        self._set_position(self.position)  # bank progress made at the old speed
+        self.filters = active
+        self._speed = speed_factor(active.values())
+
+    async def add_filter(self, flt: Filter) -> None:
+        """Apply ``flt`` on top of the active filters, replacing one with the same name."""
+        others = [f for name, f in self.filters.items() if name != flt.name]
+        await self.set_filters([*others, flt])
+
+    async def remove_filter(self, name: str) -> bool:
+        """Remove the active filter called ``name``. Returns whether it was active."""
+        if name not in self.filters:
+            return False
+        await self.set_filters(f for n, f in self.filters.items() if n != name)
+        return True
+
+    async def clear_filters(self) -> None:
+        await self.set_filters([])
+
     async def _start(self, track: Track | None) -> None:
         """Tell Lavalink to play ``track`` (already set as ``queue.current``), or stop if None."""
         self.paused = False
@@ -235,7 +264,11 @@ class Player(discord.VoiceProtocol):
 
     async def _resync(self) -> None:
         """Recreate this player on a fresh Lavalink session after a non-resumed reconnect."""
-        payload: dict[str, Any] = {"volume": self.volume, "paused": self.paused}
+        payload: dict[str, Any] = {
+            "volume": self.volume,
+            "paused": self.paused,
+            "filters": combine(self.filters.values()),
+        }
         if self._voice_state and self._voice_server:
             payload["voice"] = {**self._voice_server, **self._voice_state}
         if self.current:

@@ -28,11 +28,13 @@ from .errors import (
     VoiceConnectionError,
 )
 from .lavalink import LoadResult, Node, SearchSource, Track
-from .playback import LoopMode, Player, Pool, Queue
+from .playback import PRESETS, Filter, LoopMode, Player, Pool, Queue
 
 __all__ = [
+    "PRESETS",
     "BotMissingVoicePermissions",
     "DismusicError",
+    "Filter",
     "LavalinkError",
     "LoadResult",
     "LoopMode",

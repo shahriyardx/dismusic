@@ -155,3 +155,4 @@ cython_debug/
 
 # Lavalink plugins downloaded at runtime
 /lavalink/plugins/
+docs/_generated/

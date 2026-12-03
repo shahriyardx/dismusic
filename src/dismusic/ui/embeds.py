@@ -7,7 +7,7 @@ from collections.abc import Sequence
 import discord
 
 from ..lavalink import Track
-from ..playback import Player
+from ..playback import PRESETS, Player
 
 COLOR = discord.Color(0x2F3136)
 PAGE_SIZE = 10
@@ -40,6 +40,8 @@ def now_playing_embed(player: Player) -> discord.Embed:
     embed.add_field(name="Loop", value=player.queue.loop.value.title())
     embed.add_field(name="Volume", value=f"{player.volume}%")
 
+    if player.filters:
+        embed.add_field(name="Filters", value=", ".join(player.filters), inline=False)
     if player.queue:
         embed.add_field(name="Up next", value=track_link(player.queue[0]), inline=False)
     return embed
@@ -57,4 +59,15 @@ def queue_embed(tracks: Sequence[Track], page: int) -> discord.Embed:
     embed = discord.Embed(title="Queue", description="\n".join(lines), color=COLOR)
     total = format_duration(sum(track.length for track in tracks))
     embed.set_footer(text=f"Page {page + 1}/{pages} · {len(tracks)} tracks · {total}")
+    return embed
+
+
+def filters_embed(player: Player) -> discord.Embed:
+    """Active filters plus every preset, for ``/filter list``."""
+    embed = discord.Embed(title="Filters", color=COLOR)
+    active = "\n".join(f"**{f.name}** · {f.description}" for f in player.filters.values())
+    embed.add_field(name="Active", value=active or "None", inline=False)
+    presets = "\n".join(f"`{f.name}` {f.description}" for f in PRESETS.values())
+    embed.add_field(name="Presets", value=presets, inline=False)
+    embed.set_footer(text="Stack with /filter add · fine-tune with /filter speed and /filter pitch")
     return embed

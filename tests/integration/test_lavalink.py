@@ -16,7 +16,8 @@ from typing import Any
 import aiohttp
 import pytest
 
-from dismusic import LavalinkError, Node, Pool
+from dismusic import PRESETS, Filter, LavalinkError, Node, Pool
+from dismusic.playback.filters import combine
 
 pytestmark = pytest.mark.integration
 
@@ -132,3 +133,24 @@ async def test_websocket_drop_resumes_session_and_keeps_players(node: Node) -> N
     state = await node.request("GET", f"/v4/sessions/{session}/players/7")
     assert state["volume"] == 30
     await node.destroy_player(7)
+
+
+@pytest.mark.parametrize("preset", sorted(PRESETS))
+async def test_preset_accepted_by_lavalink(node: Node, preset: str) -> None:
+    payload = combine([PRESETS[preset]])
+    await node.update_player(50, {"filters": payload})
+    state = await node.request("GET", f"/v4/sessions/{node.session_id}/players/50")
+    for key in payload:
+        assert state["filters"].get(key), f"{preset}: Lavalink dropped {key!r}"
+    await node.destroy_player(50)
+
+
+async def test_all_presets_stacked_and_cleared(node: Node) -> None:
+    extras = [Filter.speed(1.3), Filter.pitch(0.9), Filter.volume(0.8)]
+    await node.update_player(51, {"filters": combine([*PRESETS.values(), *extras])})
+    path = f"/v4/sessions/{node.session_id}/players/51"
+    assert len((await node.request("GET", path))["filters"]) >= 9
+
+    await node.update_player(51, {"filters": {}})
+    assert (await node.request("GET", path))["filters"] == {}
+    await node.destroy_player(51)
