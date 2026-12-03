@@ -13,6 +13,7 @@ from discord.ext import commands
 from ..errors import DismusicError, LavalinkError
 from ..lavalink import Node, SearchSource, Track
 from ..playback import PRESETS, Filter, LoopMode, Player, Pool
+from ..playback.filters import search as search_filters
 from ..ui import QueueView, filters_embed, now_playing_embed, track_link
 from .checks import (
     get_player,
@@ -35,6 +36,11 @@ class Music(commands.Cog):
 
         Music(bot, nodes, commands={"play", "skip", "queue", "leave"})
         Music(bot, nodes, exclude={"volume", "seek"})
+
+    ``filters`` sets the presets offered by ``/filter add`` (default: :data:`PRESETS`)::
+
+        Music(bot, nodes, filters=[*PRESETS.values(), my_filter])   # extend
+        Music(bot, nodes, filters=[PRESETS["bassboost"], my_filter])  # replace
     """
 
     #: Names of every slash command this cog provides.
@@ -47,12 +53,20 @@ class Music(commands.Cog):
         *,
         commands: Collection[str] | None = None,
         exclude: Collection[str] = (),
+        filters: Iterable[Filter] | None = None,
     ) -> None:
         self.bot = bot
         if nodes is None:
             configs = getattr(bot, "lavalink_nodes", [])
             nodes = [Node(**config) for config in configs]
         self.pool = Pool(bot, nodes)
+
+        #: Presets offered by ``/filter add``, by name. Safe to modify at runtime.
+        self.filter_presets: dict[str, Filter] = {}
+        for flt in PRESETS.values() if filters is None else filters:
+            if flt.name in self.filter_presets:
+                raise ValueError(f"Duplicate filter name: {flt.name!r}")
+            self.filter_presets[flt.name] = flt
 
         enabled = self.COMMAND_NAMES if commands is None else frozenset(commands)
         unknown = (enabled | frozenset(exclude)) - self.COMMAND_NAMES
@@ -140,9 +154,10 @@ class Music(commands.Cog):
         if player.paused:
             await interaction.response.send_message("Already paused.", ephemeral=True)
             return
+        await interaction.response.defer()
         await player.pause()
         self.bot.dispatch("dismusic_player_pause", player)
-        await interaction.response.send_message("Paused. ⏸️")
+        await interaction.followup.send("Paused. ⏸️")
 
     @app_commands.command(description="Resume playback.")
     @app_commands.guild_only()
@@ -152,25 +167,28 @@ class Music(commands.Cog):
         if not player.paused:
             await interaction.response.send_message("Not paused.", ephemeral=True)
             return
+        await interaction.response.defer()
         await player.resume()
         self.bot.dispatch("dismusic_player_resume", player)
-        await interaction.response.send_message("Resumed. ▶️")
+        await interaction.followup.send("Resumed. ▶️")
 
     @app_commands.command(description="Skip the current track.")
     @app_commands.guild_only()
     @requires_playing()
     async def skip(self, interaction: discord.Interaction) -> None:
         player = get_player(interaction)
+        await interaction.response.defer()
         await player.skip()
         self.bot.dispatch("dismusic_track_skip", player)
-        await interaction.response.send_message("Skipped. ⏭️")
+        await interaction.followup.send("Skipped. ⏭️")
 
     @app_commands.command(description="Stop playback and clear the queue.")
     @app_commands.guild_only()
     @requires_player()
     async def stop(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()
         await get_player(interaction).stop()
-        await interaction.response.send_message("Stopped and cleared the queue. ⏹️")
+        await interaction.followup.send("Stopped and cleared the queue. ⏹️")
 
     @app_commands.command(description="Seek forward or backward in the current track.")
     @app_commands.guild_only()
@@ -190,9 +208,10 @@ class Music(commands.Cog):
                 "Can't seek past the end of the track.", ephemeral=True
             )
             return
+        await interaction.response.defer()
         await player.seek(new)
         self.bot.dispatch("dismusic_player_seek", player, old, new)
-        await interaction.response.send_message(f"Seeked {seconds:+} seconds. ⏩")
+        await interaction.followup.send(f"Seeked {seconds:+} seconds. ⏩")
 
     @app_commands.command(description="Set the playback volume.")
     @app_commands.guild_only()
@@ -200,8 +219,9 @@ class Music(commands.Cog):
     async def volume(
         self, interaction: discord.Interaction, percent: app_commands.Range[int, 0, 100]
     ) -> None:
+        await interaction.response.defer()
         await get_player(interaction).set_volume(percent)
-        await interaction.response.send_message(f"Volume set to {percent}%. 🔊")
+        await interaction.followup.send(f"Volume set to {percent}%. 🔊")
 
     @app_commands.command(description="Loop the current track, the whole queue, or nothing.")
     @app_commands.guild_only()
@@ -271,26 +291,46 @@ class Music(commands.Cog):
     )
 
     @filter.command(name="add", description="Apply a filter. Filters stack.")
-    @app_commands.describe(preset="The filter to apply")
-    @app_commands.choices(
-        preset=[
-            app_commands.Choice(name=f"{f.name} · {f.description}", value=f.name)
-            for f in PRESETS.values()
-        ]
-    )
+    @app_commands.describe(preset="Start typing to search filters")
     @requires_player()
     async def filter_add(self, interaction: discord.Interaction, preset: str) -> None:
-        await get_player(interaction).add_filter(PRESETS[preset])
-        await interaction.response.send_message(f"Applied **{preset}**. 🎛️")
+        # Autocomplete only suggests; users can still submit any text.
+        flt = self.filter_presets.get(preset.strip().lower())
+        if flt is None:
+            await interaction.response.send_message(
+                f"Unknown filter `{discord.utils.escape_markdown(preset)[:50]}`. "
+                "Pick one from the suggestions or see /filter list.",
+                ephemeral=True,
+            )
+            return
+        await interaction.response.defer()
+        await get_player(interaction).add_filter(flt)
+        await interaction.followup.send(f"Applied **{flt.name}**. 🎛️")
+
+    @filter_add.autocomplete("preset")
+    async def _filter_preset_choices(
+        self, interaction: discord.Interaction, current: str
+    ) -> list[app_commands.Choice[str]]:
+        player = interaction.guild.voice_client if interaction.guild else None
+        active = player.filters if isinstance(player, Player) else {}
+        return [
+            app_commands.Choice(name=_choice_label(flt, flt.name in active), value=flt.name)
+            for flt in search_filters(self.filter_presets.values(), current)
+        ]
 
     @filter.command(name="remove", description="Remove one active filter.")
     @app_commands.describe(name="An active filter")
     @requires_player()
     async def filter_remove(self, interaction: discord.Interaction, name: str) -> None:
-        if not await get_player(interaction).remove_filter(name):
-            await interaction.response.send_message(f"**{name}** isn't active.", ephemeral=True)
+        player = get_player(interaction)
+        if name not in player.filters:
+            await interaction.response.send_message(
+                f"`{discord.utils.escape_markdown(name)[:50]}` isn't active.", ephemeral=True
+            )
             return
-        await interaction.response.send_message(f"Removed **{name}**.")
+        await interaction.response.defer()
+        await player.remove_filter(name)
+        await interaction.followup.send(f"Removed **{name}**.")
 
     @filter_remove.autocomplete("name")
     async def _active_filter_names(
@@ -307,13 +347,14 @@ class Music(commands.Cog):
     @filter.command(name="clear", description="Remove all filters.")
     @requires_player()
     async def filter_clear(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer()
         await get_player(interaction).clear_filters()
-        await interaction.response.send_message("Cleared all filters.")
+        await interaction.followup.send("Cleared all filters.")
 
     @filter.command(name="list", description="Show active and available filters.")
     @requires_player()
     async def filter_list(self, interaction: discord.Interaction) -> None:
-        embed = filters_embed(get_player(interaction))
+        embed = filters_embed(get_player(interaction), self.filter_presets.values())
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
     @filter.command(name="speed", description="Change tempo without changing pitch.")
@@ -380,15 +421,26 @@ class Music(commands.Cog):
 Music.COMMAND_NAMES = frozenset(c.name for c in Music.__cog_app_commands__)
 
 
+def _choice_label(flt: Filter, active: bool) -> str:
+    label = f"{'✓ ' if active else ''}{flt.name} · {flt.description}"
+    return label if len(label) <= 100 else label[:99] + "…"
+
+
 async def _apply_custom(interaction: discord.Interaction, flt: Filter, value: float) -> None:
     """Apply a value-based filter; 1.0 means "back to normal", so remove it instead."""
     player = get_player(interaction)
+    if value == 1.0 and flt.name not in player.filters:
+        await interaction.response.send_message(
+            f"**{flt.name}** is already normal.", ephemeral=True
+        )
+        return
+    await interaction.response.defer()
     if value == 1.0:
         await player.remove_filter(flt.name)
-        await interaction.response.send_message(f"Reset **{flt.name}** to normal.")
+        await interaction.followup.send(f"Reset **{flt.name}** to normal.")
     else:
         await player.add_filter(flt)
-        await interaction.response.send_message(f"Set **{flt.name}** to x{value:g}. 🎛️")
+        await interaction.followup.send(f"Set **{flt.name}** to x{value:g}. 🎛️")
 
 
 def _queued_message(tracks: list[Track], added: int, playlist: str | None) -> str:

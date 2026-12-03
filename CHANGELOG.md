@@ -7,10 +7,24 @@ This project follows [Semantic Versioning](https://semver.org).
 ### Added
 - Audio filters: 23 presets (bass boost, nightcore, 8D, karaoke and more), plus custom speed and
   pitch. They stack, stay on across tracks and survive Lavalink reconnects.
-- A `/filter` command group: `add`, `remove`, `clear`, `list`, `speed` and `pitch`.
+- A `/filter` command group: `add`, `remove`, `clear`, `list`, `speed` and `pitch`. `/filter add`
+  searches presets by name or effect, so there is no limit on how many presets you register.
+- `Music(..., filters=...)` and `music.filter_presets` to extend or replace the presets.
 - `Player.add_filter`, `remove_filter`, `set_filters` and `clear_filters`, the `Filter` class and
   `PRESETS` for use in code.
 - `/nowplaying` shows the active filters, and position tracking accounts for speed changes.
+
+### Fixed
+- The bot no longer fails to start when Lavalink is down. Nodes keep retrying in the background, and
+  commands reply "the music server is unavailable" until a node connects. A wrong password still fails
+  at startup.
+- Commands that call Lavalink now reply within Discord's 3-second window, even when Lavalink is slow.
+- Joining voice fails right away, instead of after a 30-second wait, when Lavalink rejects the voice
+  connection.
+- With the same song queued twice, a late "track ended" event from the first copy could skip the second.
+  Each play now carries its own ID.
+- Loading large playlists no longer hits the 15-second request timeout (it is now 60 seconds).
+- `/filter speed 1` and `/filter pitch 1` no longer say they reset a filter that wasn't on.
 
 ## 2.0.0
 

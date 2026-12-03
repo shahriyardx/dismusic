@@ -1,7 +1,7 @@
 import pytest
 
 from dismusic import PRESETS, Filter
-from dismusic.playback.filters import EQ_MAX_GAIN, combine, speed_factor
+from dismusic.playback.filters import EQ_MAX_GAIN, combine, search, speed_factor
 
 
 def test_combine_empty_clears_everything() -> None:
@@ -42,3 +42,18 @@ def test_presets_are_well_formed() -> None:
         for band in flt.payload.get("equalizer", []):
             assert 0 <= band["band"] <= 14
             assert -0.25 <= band["gain"] <= 1.0
+
+
+@pytest.mark.parametrize("name", ["", "Bass", "has space", "x" * 33, "-lead", "emoji🎵"])
+def test_invalid_filter_names_rejected(name: str) -> None:
+    with pytest.raises(ValueError, match="Invalid filter name"):
+        Filter(name, "desc", {})
+
+
+def test_search_ranking() -> None:
+    names = [f.name for f in search(PRESETS.values(), "bass")]
+    assert names[:2] == ["bassboost", "superbass"]  # prefix beats substring
+    assert search(PRESETS.values(), "vocals")[0].name == "vocal"  # description word match
+    assert [f.name for f in search(PRESETS.values(), "  8D ")] == ["8d"]
+    assert search(PRESETS.values(), "zzz") == []
+    assert len(search(PRESETS.values(), "", limit=5)) == 5

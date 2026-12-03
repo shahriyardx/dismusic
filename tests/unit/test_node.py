@@ -172,3 +172,41 @@ async def test_routes_events_to_players(lavalink: tuple[FakeLavalink, str]):
         assert seen == [("state", {"position": 5}), ("event", "TrackStartEvent")]
     finally:
         await node.close()
+
+
+async def test_retry_waits_for_lavalink_to_come_up() -> None:
+    import socket
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+
+    node = Node(uri=f"http://127.0.0.1:{port}", password=PASSWORD)
+    await node.connect(fake_client(), retry=True)  # nothing listening yet: must not raise
+    assert not node.available
+
+    fake = FakeLavalink()
+    server = TestServer(fake.app, port=port)
+    await server.start_server()
+    try:
+        for _ in range(60):
+            if node.available:
+                break
+            await asyncio.sleep(0.1)
+        assert node.available and node.session_id == "session-1"
+    finally:
+        await node.close()
+        await server.close()
+
+
+async def test_retry_still_raises_on_bad_password(lavalink: tuple[FakeLavalink, str]):
+    import aiohttp
+
+    _, uri = lavalink
+    with pytest.raises(aiohttp.WSServerHandshakeError):
+        await Node(uri=uri, password="wrong").connect(fake_client(), retry=True)
+
+
+async def test_player_requests_need_a_session() -> None:
+    with pytest.raises(LavalinkError, match="no session"):
+        await Node(uri="http://localhost:1", password="x").update_player(1, {})

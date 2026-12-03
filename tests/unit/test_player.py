@@ -226,3 +226,34 @@ async def test_position_accounts_for_speed(env) -> None:
     env.player._update_state({"position": 0})
     await asyncio.sleep(0.1)
     assert 180 <= env.player.position <= 400  # ~2x the ~100 ms elapsed
+
+
+def played_event(reason: str, *, play_id: int) -> dict[str, Any]:
+    """A TrackEndEvent for track "a" as Lavalink sends it, echoing the userData we played with."""
+    payload = track_payload("a") | {"userData": {"dismusic": play_id}}
+    return {"type": "TrackEndEvent", "track": payload, "reason": reason}
+
+
+async def test_duplicate_track_late_end_does_not_double_advance(env) -> None:
+    a1, a2, b = make_track("a"), make_track("a"), make_track("b")
+    await env.player.enqueue([a1, a2, b])
+    first_play = env.node.updates[-1]["track"]["userData"]["dismusic"]
+    await env.player.skip()  # now playing the second copy of "a"
+    # The first copy's late "finished" must not skip the second copy.
+    await env.player._on_event(played_event("finished", play_id=first_play))
+    assert env.player.current is a2
+    current_play = env.node.updates[-1]["track"]["userData"]["dismusic"]
+    await env.player._on_event(played_event("finished", play_id=current_play))
+    assert env.player.current is b
+
+
+async def test_voice_handoff_failure_fails_connect_fast(env) -> None:
+    env.node.fail = True
+    connecting = asyncio.create_task(env.player.connect(timeout=30, reconnect=True))
+    await asyncio.sleep(0)
+    await env.player.on_voice_state_update({"channel_id": "55", "session_id": "s"})
+    await env.player.on_voice_server_update({"token": "t", "endpoint": "e", "guild_id": "1"})
+    with pytest.raises(LavalinkError):
+        await asyncio.wait_for(connecting, 1)  # not the 30 s timeout
+    assert not env.player.connected
+    assert 1 not in env.node.players  # torn down

@@ -61,6 +61,10 @@ class Player(discord.VoiceProtocol):
         self._voice_state: dict[str, str] = {}
         self._voice_server: dict[str, str] = {}
         self._voice_ready = asyncio.Event()
+        self._voice_error: LavalinkError | None = None
+        # Sent as Lavalink userData and echoed in events, so events for an earlier play of the
+        # same track (e.g. a duplicate in the queue) can't be mistaken for the current one.
+        self._play_id = 0
         self._idle_task: asyncio.Task[None] | None = None
         self._destroyed = False
 
@@ -80,7 +84,7 @@ class Player(discord.VoiceProtocol):
 
     @property
     def connected(self) -> bool:
-        return self._voice_ready.is_set() and not self._destroyed
+        return self._voice_ready.is_set() and not self._destroyed and self._voice_error is None
 
     @property
     def position(self) -> int:
@@ -111,6 +115,9 @@ class Player(discord.VoiceProtocol):
         )
         # On timeout discord.py calls disconnect(force=True) for us.
         await asyncio.wait_for(self._voice_ready.wait(), timeout)
+        if self._voice_error is not None:
+            await self.disconnect(force=True)
+            raise self._voice_error
         if isinstance(self.channel, discord.StageChannel):
             await self._become_speaker()
         self.refresh_idle_timer()
@@ -156,9 +163,14 @@ class Player(discord.VoiceProtocol):
     async def _send_voice(self) -> None:
         if self._destroyed or not (self._voice_state and self._voice_server):
             return
-        await self.node.update_player(
-            self.guild.id, {"voice": {**self._voice_server, **self._voice_state}}
-        )
+        try:
+            await self.node.update_player(
+                self.guild.id, {"voice": {**self._voice_server, **self._voice_state}}
+            )
+        except LavalinkError as error:
+            if self._voice_ready.is_set():
+                raise  # already connected; discord.py logs it
+            self._voice_error = error  # fail connect() now instead of after its timeout
         self._voice_ready.set()
 
     async def _teardown(self) -> None:
@@ -251,11 +263,12 @@ class Player(discord.VoiceProtocol):
         self.paused = False
         self._set_position(0)
         self.refresh_idle_timer()
-        encoded = track.encoded if track else None
+        self._play_id += 1
+        payload: dict[str, Any] = {"encoded": None}
+        if track is not None:
+            payload = {"encoded": track.encoded, "userData": {"dismusic": self._play_id}}
         try:
-            await self.node.update_player(
-                self.guild.id, {"track": {"encoded": encoded}, "paused": False}
-            )
+            await self.node.update_player(self.guild.id, {"track": payload, "paused": False})
         except LavalinkError:
             # Don't leave the player looking busy with a track Lavalink never got.
             self.queue.current = None
@@ -272,7 +285,10 @@ class Player(discord.VoiceProtocol):
         if self._voice_state and self._voice_server:
             payload["voice"] = {**self._voice_server, **self._voice_state}
         if self.current:
-            payload["track"] = {"encoded": self.current.encoded}
+            payload["track"] = {
+                "encoded": self.current.encoded,
+                "userData": {"dismusic": self._play_id},
+            }
             payload["position"] = self.position
         await self.node.update_player(self.guild.id, payload)
 
@@ -285,7 +301,7 @@ class Player(discord.VoiceProtocol):
     async def _on_event(self, data: dict[str, Any]) -> None:
         kind = data["type"]
         track = Track.from_payload(data["track"]) if data.get("track") else None
-        is_current = track is not None and self.current is not None and track == self.current
+        is_current = self.current is not None and self._is_current_play(data.get("track") or {})
 
         match kind:
             case "TrackStartEvent":
@@ -306,6 +322,13 @@ class Player(discord.VoiceProtocol):
                     await self._start(self.queue.advance(finished=False))
             case "WebSocketClosedEvent":
                 log.info("Discord voice websocket closed for guild %s: %s", self.guild.id, data)
+
+    def _is_current_play(self, track: dict[str, Any]) -> bool:
+        play_id = (track.get("userData") or {}).get("dismusic")
+        if play_id is not None:
+            return bool(play_id == self._play_id)
+        # No userData (track started elsewhere): fall back to comparing the track itself.
+        return self.current is not None and track.get("encoded") == self.current.encoded
 
     # ----- idle disconnect -----------------------------------------------
 

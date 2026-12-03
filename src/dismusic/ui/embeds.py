@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 
 import discord
 
 from ..lavalink import Track
-from ..playback import PRESETS, Player
+from ..playback import Filter, Player
 
 COLOR = discord.Color(0x2F3136)
 PAGE_SIZE = 10
@@ -62,12 +62,17 @@ def queue_embed(tracks: Sequence[Track], page: int) -> discord.Embed:
     return embed
 
 
-def filters_embed(player: Player) -> discord.Embed:
-    """Active filters plus every preset, for ``/filter list``."""
-    embed = discord.Embed(title="Filters", color=COLOR)
+def filters_embed(player: Player, presets: Iterable[Filter]) -> discord.Embed:
+    """Active filters plus available presets, for ``/filter list``. Fits Discord's limits."""
+    names = [f"`{flt.name}`" for flt in presets]
+    available = " ".join(names)
+    if len(available) > 4000:  # embed description limit is 4096
+        available = available[:4000].rsplit(" ", 1)[0] + " …"
+
+    embed = discord.Embed(title="Filters", description=f"**Available**\n{available}", color=COLOR)
     active = "\n".join(f"**{f.name}** · {f.description}" for f in player.filters.values())
+    if len(active) > 1024:  # field value limit
+        active = active[:1020].rsplit("\n", 1)[0] + "\n…"
     embed.add_field(name="Active", value=active or "None", inline=False)
-    presets = "\n".join(f"`{f.name}` {f.description}" for f in PRESETS.values())
-    embed.add_field(name="Presets", value=presets, inline=False)
-    embed.set_footer(text="Stack with /filter add · fine-tune with /filter speed and /filter pitch")
+    embed.set_footer(text="/filter add searches by name or effect · /filter speed and pitch tune")
     return embed

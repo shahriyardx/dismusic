@@ -36,19 +36,25 @@ class Pool:
         self._join_locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
     async def connect(self) -> None:
-        """Connect every node. Raises ``NoNodesAvailable`` only if none could connect."""
+        """Connect every node.
+
+        Unreachable nodes keep retrying in the background, so the bot can start before Lavalink.
+        Raises ``NoNodesAvailable`` if no nodes are configured or every node rejects its
+        credentials.
+        """
         if not self.nodes:
             raise NoNodesAvailable("No Lavalink nodes configured.")
 
         results = await asyncio.gather(
-            *(node.connect(self.client) for node in self.nodes), return_exceptions=True
+            *(node.connect(self.client, retry=True) for node in self.nodes),
+            return_exceptions=True,
         )
         for node, result in zip(self.nodes, results, strict=True):
             if isinstance(result, BaseException):
-                log.error("Could not connect to Lavalink node %s: %r", node.identifier, result)
+                log.error("Lavalink node %s rejected the connection: %r", node.identifier, result)
         self.nodes = [n for n, r in zip(self.nodes, results, strict=True) if r is None]
         if not self.nodes:
-            raise NoNodesAvailable("None of the configured Lavalink nodes are reachable.")
+            raise NoNodesAvailable("Every Lavalink node rejected its credentials.")
 
     async def close(self) -> None:
         """Disconnect every player, then close every node."""

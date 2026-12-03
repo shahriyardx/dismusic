@@ -8,7 +8,7 @@ Lavalink reconnects**.
 
 | Command | What it does |
 |---|---|
-| `/filter add <preset>` | Apply a preset on top of the active filters. |
+| `/filter add <preset>` | Apply a preset on top of the active filters. Search by name or effect. |
 | `/filter remove <name>` | Remove one active filter. Autocompletes from the active filters. |
 | `/filter clear` | Remove every filter. |
 | `/filter list` | Show the active filters and every preset (only you see the reply). |
@@ -16,6 +16,18 @@ Lavalink reconnects**.
 | `/filter pitch <0.25-3.0>` | Change pitch, keeping tempo. `1.0` resets it. |
 
 You must be in the bot's voice channel to use them. Active filters also appear in `/nowplaying`.
+
+### Searching
+
+`/filter add` autocompletes:
+
+- With nothing typed, it lists the first 25 presets in order (Discord shows at most 25 suggestions).
+- As you type, it searches every preset and ranks the matches: exact name, then names that start with
+  what you typed, then names that contain it, then descriptions. Typing `bass` shows `bassboost` and
+  `superbass`; typing `vocals` finds `vocal` and `karaoke`.
+- Active filters are marked with ✓. Adding one again moves it to the top of the stack.
+
+Since the suggestions are searched rather than fixed, you can register any number of presets.
 
 ## Presets
 
@@ -79,5 +91,26 @@ await player.add_filter(telephone)
 warm = Filter.equalizer("warm", "Warmer mids", {4: 0.1, 5: 0.1, 6: 0.05})
 ```
 
-To offer your own presets in `/filter add`, add them to `dismusic.PRESETS` before loading the cog. Discord
-allows at most 25 choices, and dismusic ships 23.
+### Adding presets to `/filter add`
+
+Pass `filters=` to the cog. It replaces the preset list for that cog, so include `PRESETS` to keep the
+built-in ones:
+
+```python
+from dismusic import PRESETS, Filter, Music
+
+telephone = Filter("telephone", "Tinny phone line", {"lowPass": {"smoothing": 5.0}})
+
+Music(bot, nodes, filters=[*PRESETS.values(), telephone])  # built-ins + yours
+Music(bot, nodes, filters=[PRESETS["bassboost"], telephone])  # only these two
+```
+
+The list can also change while the bot runs, and autocomplete picks up changes immediately:
+
+```python
+music.filter_presets["telephone"] = telephone
+del music.filter_presets["chipmunk"]
+```
+
+Filter names must be unique, 1-32 characters long, and use only lowercase letters, digits, `-` and `_`.
+Invalid or duplicate names raise `ValueError` at startup.

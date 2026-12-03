@@ -12,6 +12,7 @@ Lavalink reference: https://lavalink.dev/api/rest.html#filters
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -20,14 +21,25 @@ from typing import Any
 EQ_BANDS_HZ = (25, 40, 63, 100, 160, 250, 400, 630, 1000, 1600, 2500, 4000, 6300, 10000, 16000)
 EQ_MIN_GAIN, EQ_MAX_GAIN = -0.25, 1.0
 
+_NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+
 
 @dataclass(frozen=True, slots=True)
 class Filter:
     """A named, partial Lavalink filters object."""
 
+    #: Unique, lowercase identifier: letters, digits, ``-`` and ``_``, at most 32 characters.
     name: str
+    #: Short, user-facing summary of the sound.
     description: str
+    #: Partial Lavalink filters object, e.g. ``{"timescale": {"speed": 1.2}}``.
     payload: Mapping[str, Any] = field(hash=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not _NAME_RE.match(self.name):
+            raise ValueError(
+                f"Invalid filter name {self.name!r}: use 1-32 lowercase letters, digits, - or _."
+            )
 
     @classmethod
     def speed(cls, value: float) -> Filter:
@@ -49,6 +61,34 @@ class Filter:
         """Build an equalizer filter from ``{band_index: gain}``."""
         bands = [{"band": band, "gain": gain} for band, gain in sorted(gains.items())]
         return cls(name, description, {"equalizer": bands})
+
+
+def search(filters: Iterable[Filter], query: str, *, limit: int = 25) -> list[Filter]:
+    """Rank ``filters`` against ``query`` for autocomplete.
+
+    An empty query returns the first ``limit`` filters in order. Otherwise matches rank as: exact
+    name, name prefix, name substring, then description word prefix, then description substring.
+    """
+    query = query.strip().lower()
+    if not query:
+        return list(filters)[:limit]
+
+    def rank(flt: Filter) -> int | None:
+        description = flt.description.lower()
+        if flt.name == query:
+            return 0
+        if flt.name.startswith(query):
+            return 1
+        if query in flt.name:
+            return 2
+        if any(word.startswith(query) for word in description.split()):
+            return 3
+        if query in description:
+            return 4
+        return None
+
+    ranked = [(r, i, f) for i, f in enumerate(filters) if (r := rank(f)) is not None]
+    return [f for _, _, f in sorted(ranked, key=lambda item: item[:2])][:limit]
 
 
 def combine(filters: Iterable[Filter]) -> dict[str, Any]:
@@ -85,7 +125,7 @@ def speed_factor(filters: Iterable[Filter]) -> float:
 
 _eq = Filter.equalizer
 
-#: Built-in presets by name. Add your own here before loading the cog to offer them in /filter add.
+#: Built-in presets by name. The cog copies these; pass ``filters=`` to ``Music`` to customize.
 PRESETS: dict[str, Filter] = {
     f.name: f
     for f in [

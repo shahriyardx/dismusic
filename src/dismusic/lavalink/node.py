@@ -50,19 +50,36 @@ class Node:
 
     # ----- lifecycle ------------------------------------------------------
 
-    async def connect(self, client: discord.Client) -> None:
-        """Open the websocket. Raises if the first connection fails (bad URI, bad password)."""
+    async def connect(self, client: discord.Client, *, retry: bool = False) -> None:
+        """Open the websocket.
+
+        Raises if the first attempt fails. With ``retry=True``, an unreachable server is logged and
+        retried in the background instead, so a bot can start before Lavalink is up; rejected
+        credentials still raise, since retrying can't fix them.
+        """
         if client.user is None:
             raise RuntimeError("Connect Lavalink nodes after login, e.g. in setup_hook().")
         self._client = client
         self._closing = False
-        self._http = aiohttp.ClientSession(headers={"Authorization": self.password})
+        if self._http is None or self._http.closed:
+            self._http = aiohttp.ClientSession(headers={"Authorization": self.password})
+
         try:
             await self._open()
-        except BaseException:
-            await self._http.close()
-            raise
-        self._listener = asyncio.create_task(self._listen(), name=f"lavalink:{self.identifier}")
+        except (aiohttp.ClientError, TimeoutError, LavalinkError) as error:
+            auth_rejected = isinstance(error, aiohttp.WSServerHandshakeError) and error.status in (
+                401,
+                403,
+            )
+            if auth_rejected or not retry:
+                await self._http.close()
+                raise
+            log.warning(
+                "Lavalink node %s is unreachable (%r); retrying in the background",
+                self.identifier,
+                error,
+            )
+        self._listener = asyncio.create_task(self._run(), name=f"lavalink:{self.identifier}")
 
     async def close(self) -> None:
         self._closing = True
@@ -84,7 +101,14 @@ class Node:
             await self._ws.close()
         ws_url = self.uri.replace("http", "ws", 1) + "/v4/websocket"
         self._ws = await self._http.ws_connect(ws_url, headers=headers, heartbeat=30)
+        try:
+            await self._handshake()
+        except BaseException:
+            self.available = False
+            await self._ws.close()  # never leave a half-open socket for _run() to read
+            raise
 
+    async def _handshake(self) -> None:
         ready = await self._wait_for_ready()
 
         self.session_id = ready["sessionId"]
@@ -118,9 +142,20 @@ class Node:
                     return data
                 log.debug("Ignoring %r op received before ready", data.get("op"))
 
-    async def _listen(self) -> None:
+    async def _run(self) -> None:
+        """Read events while connected; reconnect with exponential backoff when not."""
         backoff = 1
         while not self._closing:
+            if self._ws is None or self._ws.closed:
+                await asyncio.sleep(backoff)
+                try:
+                    await self._open()
+                except Exception as error:  # keep retrying whatever went wrong
+                    backoff = min(backoff * 2, 60)
+                    log.warning("Reconnect to %s failed: %r", self.identifier, error)
+                    continue
+                backoff = 1
+
             assert self._ws is not None
             async for message in self._ws:
                 if message.type is aiohttp.WSMsgType.TEXT:
@@ -129,20 +164,9 @@ class Node:
                     except Exception:
                         log.exception("Error handling Lavalink message")
 
-            if self._closing:
-                return
-            self.available = False
-            log.warning("Lavalink node %s disconnected; reconnecting", self.identifier)
-
-            while not self._closing:
-                await asyncio.sleep(backoff)
-                try:
-                    await self._open()
-                    backoff = 1
-                    break
-                except Exception as error:  # keep retrying whatever went wrong
-                    backoff = min(backoff * 2, 60)
-                    log.warning("Reconnect to %s failed: %s", self.identifier, error)
+            if not self._closing:
+                self.available = False
+                log.warning("Lavalink node %s disconnected; reconnecting", self.identifier)
 
     async def _handle(self, data: dict[str, Any]) -> None:
         op = data.get("op")
@@ -166,12 +190,17 @@ class Node:
         *,
         json: dict[str, Any] | None = None,
         params: dict[str, str] | None = None,
+        request_timeout: float = 15,
     ) -> Any:
         if self._http is None or self._http.closed:
             raise LavalinkError("Node is not connected")
         try:
             async with self._http.request(
-                method, self.uri + path, json=json, params=params, timeout=aiohttp.ClientTimeout(15)
+                method,
+                self.uri + path,
+                json=json,
+                params=params,
+                timeout=aiohttp.ClientTimeout(request_timeout),
             ) as resp:
                 data = None if resp.status == 204 else await resp.json(content_type=None)
         except (TimeoutError, aiohttp.ClientError, ValueError) as error:
@@ -183,13 +212,19 @@ class Node:
         return data
 
     async def load_tracks(self, identifier: str) -> LoadResult:
-        data = await self.request("GET", "/v4/loadtracks", params={"identifier": identifier})
+        # Large playlists (and plugin sources like Spotify) can take a while to resolve.
+        data = await self.request(
+            "GET", "/v4/loadtracks", params={"identifier": identifier}, request_timeout=60
+        )
         return LoadResult.from_payload(data)
 
     async def update_player(self, guild_id: int, payload: dict[str, Any]) -> None:
-        await self.request(
-            "PATCH", f"/v4/sessions/{self.session_id}/players/{guild_id}", json=payload
-        )
+        await self.request("PATCH", self._player_path(guild_id), json=payload)
 
     async def destroy_player(self, guild_id: int) -> None:
-        await self.request("DELETE", f"/v4/sessions/{self.session_id}/players/{guild_id}")
+        await self.request("DELETE", self._player_path(guild_id))
+
+    def _player_path(self, guild_id: int) -> str:
+        if self.session_id is None:
+            raise LavalinkError("Lavalink node has no session yet")
+        return f"/v4/sessions/{self.session_id}/players/{guild_id}"

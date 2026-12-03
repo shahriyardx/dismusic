@@ -154,3 +154,13 @@ async def test_all_presets_stacked_and_cleared(node: Node) -> None:
     await node.update_player(51, {"filters": {}})
     assert (await node.request("GET", path))["filters"] == {}
     await node.destroy_player(51)
+
+
+async def test_lavalink_echoes_play_id_in_user_data(node: Node) -> None:
+    track = (await node.load_tracks(RICKROLL)).tracks[0]
+    await node.update_player(
+        60, {"track": {"encoded": track.encoded, "userData": {"dismusic": 7}}, "paused": True}
+    )
+    state = await node.request("GET", f"/v4/sessions/{node.session_id}/players/60")
+    assert state["track"]["userData"] == {"dismusic": 7}
+    await node.destroy_player(60)

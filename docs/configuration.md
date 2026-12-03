@@ -11,8 +11,11 @@ dismusic.Node(
 )
 ```
 
-Pass several nodes to spread load. New players go to the available node with the fewest players. Nodes
-that fail to connect at startup are logged and skipped. Startup fails only if **none** connect.
+Pass several nodes to spread load. New players go to the available node with the fewest players.
+
+The bot can start before Lavalink. Unreachable nodes keep retrying in the background, with backoff of up
+to 60 s, and commands reply that the music server is unavailable until one connects. A node that rejects
+its password fails at startup, because retrying can't fix that.
 
 ## Choosing commands
 

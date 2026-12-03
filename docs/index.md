@@ -34,5 +34,6 @@ custom-commands
 
 api
 architecture
+roadmap
 changelog
 ```
