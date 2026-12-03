@@ -85,10 +85,7 @@ class Node:
         ws_url = self.uri.replace("http", "ws", 1) + "/v4/websocket"
         self._ws = await self._http.ws_connect(ws_url, headers=headers, heartbeat=30)
 
-        message = await self._ws.receive(timeout=10)
-        ready = message.json() if message.type is aiohttp.WSMsgType.TEXT else {}
-        if ready.get("op") != "ready":
-            raise LavalinkError(f"Expected ready op from Lavalink, got {message.type.name}")
+        ready = await self._wait_for_ready()
 
         self.session_id = ready["sessionId"]
         self.available = True
@@ -107,6 +104,19 @@ class Node:
                     await player._resync()
                 except LavalinkError:
                     log.exception("Failed to restore player for guild %s", player.guild.id)
+
+    async def _wait_for_ready(self) -> dict[str, Any]:
+        """Return the ``ready`` op. Lavalink may send ``stats`` first, so skip anything else."""
+        assert self._ws is not None
+        async with asyncio.timeout(10):
+            while True:
+                message = await self._ws.receive()
+                if message.type is not aiohttp.WSMsgType.TEXT:
+                    raise LavalinkError(f"Lavalink closed the websocket ({message.type.name})")
+                data: dict[str, Any] = message.json()
+                if data.get("op") == "ready":
+                    return data
+                log.debug("Ignoring %r op received before ready", data.get("op"))
 
     async def _listen(self) -> None:
         backoff = 1

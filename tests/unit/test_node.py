@@ -38,6 +38,8 @@ class FakeLavalink:
         await ws.prepare(request)
         self.sockets.append(ws)
         resumed = request.headers.get("Session-Id") == "session-1"
+        # Real Lavalink can race a stats op ahead of ready.
+        await ws.send_json({"op": "stats", "players": 0})
         await ws.send_json({"op": "ready", "resumed": resumed, "sessionId": "session-1"})
         async for _ in ws:
             pass
