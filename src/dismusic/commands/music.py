@@ -14,7 +14,7 @@ from ..errors import DismusicError, LavalinkError
 from ..lavalink import Node, SearchSource, Track
 from ..playback import PRESETS, Filter, LoopMode, Player, Pool
 from ..playback.filters import search as search_filters
-from ..ui import QueueView, filters_embed, now_playing_embed, track_link
+from ..ui import FilterPanel, PanelManager, PlayerPanel, QueuePanel, track_link
 from .checks import (
     get_player,
     require_user_voice_channel,
@@ -75,12 +75,19 @@ class Music(commands.Cog):
         enabled -= frozenset(exclude)
         # discord.py copies these per instance and registers only what's left here.
         self.__cog_app_commands__ = [c for c in self.__cog_app_commands__ if c.name in enabled]
+        #: The shared player messages. Controls follow the registered commands.
+        self.panels = PanelManager(enabled_commands=enabled, filter_presets=self.filter_presets)
 
     async def cog_load(self) -> None:
         await self.pool.connect()
 
     async def cog_unload(self) -> None:
+        # End panels first: stop events from pool.close() would arrive after this cog is gone.
+        for node in self.pool.nodes:
+            for player in list(node.players.values()):
+                await self.panels.end(player)
         await self.pool.close()
+        await self.panels.close()
 
     async def _join_user_channel(self, interaction: discord.Interaction) -> Player:
         announce_channel = cast(discord.abc.Messageable, interaction.channel)
@@ -129,7 +136,7 @@ class Music(commands.Cog):
 
         await interaction.response.defer()
         player = await self._join_user_channel(interaction)
-        result = await self.pool.search(query, source)
+        result = await player.search(query, source)  # the node that will play it
 
         if result.load_type == "error":
             log.warning("Lavalink failed to load %r: %s", query, result.error)
@@ -227,14 +234,19 @@ class Music(commands.Cog):
     @app_commands.guild_only()
     @requires_player()
     async def loop(self, interaction: discord.Interaction, mode: LoopMode) -> None:
-        get_player(interaction).queue.loop = mode
+        player = get_player(interaction)
+        player.queue.loop = mode
+        self.panels.refresh(player)
         await interaction.response.send_message(f"Loop set to **{mode}**. 🔁")
 
-    @app_commands.command(description="Show the current track.")
+    @app_commands.command(description="Bring the player panel to this channel.")
     @app_commands.guild_only()
-    @requires_playing()
+    @requires_player()
     async def nowplaying(self, interaction: discord.Interaction) -> None:
-        await interaction.response.send_message(embed=now_playing_embed(get_player(interaction)))
+        player = get_player(interaction)
+        view = PlayerPanel(self.panels, player)
+        await interaction.response.send_message(view=view)
+        await self.panels.adopt(player, await interaction.original_response(), view)
 
     # ----- queue ----------------------------------------------------------
 
@@ -243,19 +255,16 @@ class Music(commands.Cog):
     @requires_player()
     async def queue(self, interaction: discord.Interaction) -> None:
         player = get_player(interaction)
-        if not player.queue:
-            await interaction.response.send_message("The queue is empty.", ephemeral=True)
-            return
-
-        view = QueueView(interaction.user, list(player.queue))
-        await interaction.response.send_message(embed=view.embed(), view=view)
-        view.message = await interaction.original_response()
+        view = QueuePanel(self.panels, player, owner=interaction.user)
+        await interaction.response.send_message(view=view, ephemeral=True)
 
     @app_commands.command(description="Shuffle the queue.")
     @app_commands.guild_only()
     @requires_player()
     async def shuffle(self, interaction: discord.Interaction) -> None:
-        get_player(interaction).queue.shuffle()
+        player = get_player(interaction)
+        player.queue.shuffle()
+        self.panels.refresh(player)
         await interaction.response.send_message("Shuffled the queue. 🔀")
 
     @app_commands.command(description="Remove a track from the queue.")
@@ -265,20 +274,24 @@ class Music(commands.Cog):
     async def remove(
         self, interaction: discord.Interaction, position: app_commands.Range[int, 1]
     ) -> None:
-        queue = get_player(interaction).queue
+        player = get_player(interaction)
+        queue = player.queue
         if position > len(queue):
             await interaction.response.send_message(
                 f"The queue only has {len(queue)} tracks.", ephemeral=True
             )
             return
         track = queue.remove(position - 1)
+        self.panels.refresh(player)
         await interaction.response.send_message(f"Removed {track_link(track)}.")
 
     @app_commands.command(description="Clear the queue (the current track keeps playing).")
     @app_commands.guild_only()
     @requires_player()
     async def clear(self, interaction: discord.Interaction) -> None:
-        get_player(interaction).queue.clear()
+        player = get_player(interaction)
+        player.queue.clear()
+        self.panels.refresh(player)
         await interaction.response.send_message("Cleared the queue. 🧹")
 
     # ----- filters --------------------------------------------------------
@@ -351,11 +364,11 @@ class Music(commands.Cog):
         await get_player(interaction).clear_filters()
         await interaction.followup.send("Cleared all filters.")
 
-    @filter.command(name="list", description="Show active and available filters.")
+    @filter.command(name="list", description="Open the filter panel.")
     @requires_player()
     async def filter_list(self, interaction: discord.Interaction) -> None:
-        embed = filters_embed(get_player(interaction), self.filter_presets.values())
-        await interaction.response.send_message(embed=embed, ephemeral=True)
+        view = FilterPanel(self.panels, get_player(interaction))
+        await interaction.response.send_message(view=view, ephemeral=True)
 
     @filter.command(name="speed", description="Change tempo without changing pitch.")
     @app_commands.describe(value="1.0 is normal; 0.5 is half speed, 2.0 is double")
@@ -400,13 +413,15 @@ class Music(commands.Cog):
 
     @commands.Cog.listener()
     async def on_dismusic_track_start(self, player: Player, track: Track) -> None:
-        # Don't re-announce the same track on every repeat.
-        if player.announce_channel is None or player.queue.loop is LoopMode.TRACK:
-            return
-        try:
-            await player.announce_channel.send(embed=now_playing_embed(player))
-        except discord.HTTPException as error:
-            log.debug("Could not announce track: %s", error)
+        self.panels.refresh(player, delay=0)
+
+    @commands.Cog.listener()
+    async def on_dismusic_player_update(self, player: Player) -> None:
+        self.panels.refresh(player)
+
+    @commands.Cog.listener()
+    async def on_dismusic_player_stop(self, player: Player) -> None:
+        await self.panels.end(player)
 
     @commands.Cog.listener()
     async def on_voice_state_update(

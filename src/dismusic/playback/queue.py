@@ -61,6 +61,14 @@ class Queue:
         self.current = self._upcoming.popleft() if self._upcoming else None
         return self.current
 
+    def snapshot(self) -> tuple[Track | None, list[Track]]:
+        """Capture current and upcoming tracks, to undo a change that Lavalink rejected."""
+        return self.current, list(self._upcoming)
+
+    def restore(self, state: tuple[Track | None, list[Track]]) -> None:
+        self.current, upcoming = state
+        self._upcoming = deque(upcoming)
+
     def shuffle(self) -> None:
         random.shuffle(self._upcoming)
 

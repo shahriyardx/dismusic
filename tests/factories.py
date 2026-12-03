@@ -32,3 +32,7 @@ def track_payload(
 
 def make_track(identifier: str, *, length: int = 180_000) -> Track:
     return Track.from_payload(track_payload(identifier, length=length))
+
+
+def end_event(track: Track, reason: str) -> dict[str, Any]:
+    return {"type": "TrackEndEvent", "track": track_payload(track.identifier), "reason": reason}

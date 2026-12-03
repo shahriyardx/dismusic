@@ -1,13 +1,13 @@
-"""Presentation: embeds and interactive views shared by the bundled commands."""
+"""Presentation: Components V2 panels and formatting helpers."""
 
-from .embeds import filters_embed, format_duration, now_playing_embed, queue_embed, track_link
-from .views import QueueView
+from .formatting import format_duration, track_link
+from .panels import FilterPanel, PanelManager, PlayerPanel, QueuePanel
 
 __all__ = [
-    "QueueView",
-    "filters_embed",
+    "FilterPanel",
+    "PanelManager",
+    "PlayerPanel",
+    "QueuePanel",
     "format_duration",
-    "now_playing_embed",
-    "queue_embed",
     "track_link",
 ]

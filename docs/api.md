@@ -10,9 +10,10 @@ Playback
    :members:
 
 .. autoclass:: dismusic.Player
-   :members: queue, current, playing, connected, position, paused, volume, announce_channel,
-             idle_timeout, max_queue_size, filters, enqueue, skip, stop, pause, resume, seek,
-             set_volume, add_filter, remove_filter, set_filters, clear_filters, disconnect
+   :members: queue, current, playing, connected, ended, position, paused, volume,
+             announce_channel, idle_timeout, max_queue_size, filters, search, enqueue, skip, stop,
+             pause, resume, seek, set_volume, add_filter, remove_filter, set_filters,
+             clear_filters, disconnect
 
 .. autoclass:: dismusic.Queue
    :members:
@@ -39,6 +40,12 @@ Lavalink
 
 .. autoclass:: dismusic.LoadResult
    :members:
+
+Panels
+------
+
+.. autoclass:: dismusic.ui.PanelManager
+   :members: refresh_delay, controls, refresh, post, adopt, end, panel_url
 
 Commands
 --------

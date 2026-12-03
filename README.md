@@ -10,12 +10,13 @@
 dismusic adds server-only music slash commands to a discord.py bot. It connects directly to Lavalink v4, which handles audio streaming.
 
 - Play tracks and playlists from YouTube, YouTube Music and SoundCloud. Spotify requires the LavaSrc plugin.
-- Manage playback and browse the queue with buttons.
+- Control playback from one shared player panel, with private queue and filter views.
+- Stack 23 audio filters, including bass boost, nightcore, 8D and karaoke, or register your own.
 - Register the commands you want, or build your own with the playback API and reusable voice checks.
 
 ## Quickstart
 
-**Requires Python 3.11+, discord.py 2.5+ and Lavalink v4.** The example below uses Docker Compose to run Lavalink and uv to run the bot.
+**Requires Python 3.11+, discord.py 2.6+ and Lavalink v4.** The example below uses Docker Compose to run Lavalink and uv to run the bot.
 
 ### Run the example bot
 
@@ -67,7 +68,7 @@ If your bot already syncs its command tree, load the cog before that sync.
 
 ### Choose which commands to register
 
-By default, the cog registers all 15 commands. Replace the cog constructor in the example with either of these:
+By default, the cog registers all 16 commands. Replace the cog constructor in the example with either of these:
 
 ```python
 dismusic.Music(self, nodes=[node], commands={"play", "skip", "queue", "leave"})
@@ -83,12 +84,13 @@ dismusic.Music(self, nodes=[node], exclude={"volume", "seek"})
 | Voice | `/join`, `/leave` |
 | Playback | `/play`, `/pause`, `/resume`, `/skip`, `/stop`, `/seek`, `/volume`, `/nowplaying` |
 | Queue | `/queue`, `/loop`, `/shuffle`, `/remove`, `/clear` |
+| Filters | `/filter add`, `/filter remove`, `/filter clear`, `/filter list`, `/filter speed`, `/filter pitch` |
 
 ## Documentation
 
 - [Getting started](https://dismusic.readthedocs.io/en/latest/getting-started.html)
 - [Configuration and source plugins](https://dismusic.readthedocs.io/en/latest/configuration.html)
-- [Command reference](https://dismusic.readthedocs.io/en/latest/commands.html)
+- [Command reference](https://dismusic.readthedocs.io/en/latest/commands.html), [player panel](https://dismusic.readthedocs.io/en/latest/panel.html) and [filters](https://dismusic.readthedocs.io/en/latest/filters.html)
 - [Custom commands](https://dismusic.readthedocs.io/en/latest/custom-commands.html) and [events](https://dismusic.readthedocs.io/en/latest/events.html)
 - [Changelog and upgrade notes](https://dismusic.readthedocs.io/en/latest/changelog.html)
 

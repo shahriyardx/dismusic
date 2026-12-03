@@ -1,0 +1,41 @@
+# dismusic
+
+> Slash-command music for discord.py 2.6+, powered by Lavalink v4. dismusic is a Python package (`pip install dismusic`, import `dismusic`) that provides a ready-made `Music` cog, a reusable playback API (`Pool`, `Player`, `Queue`), 23 stackable audio filters and a Components V2 player panel. It talks to Lavalink directly; it does not use wavelink or any other Lavalink client.
+
+Key facts for writing code against dismusic:
+
+- Requirements: Python 3.11+, discord.py 2.6+, a Lavalink v4 server. YouTube needs Lavalink's youtube-plugin; Spotify needs the LavaSrc plugin.
+- Add the cog in `setup_hook` (Lavalink needs the bot's user id, known only after login): `await bot.add_cog(dismusic.Music(bot, nodes=[dismusic.Node(uri="http://localhost:2333", password="...")]))`, then sync the command tree.
+- Alternative: set `bot.lavalink_nodes = [{"uri": ..., "password": ...}]` and `await bot.load_extension("dismusic")`. This always registers every command.
+- `Music(bot, nodes, commands={...})` keeps only those commands; `exclude={...}` drops them. Names are in `Music.COMMAND_NAMES`: join, leave, play, pause, resume, skip, stop, seek, volume, loop, nowplaying, queue, shuffle, remove, clear, filter. Unknown names raise ValueError.
+- `Music(bot, nodes, filters=[...])` sets the presets offered by `/filter add` (default `dismusic.PRESETS`). Extend with `[*PRESETS.values(), my_filter]`. `music.filter_presets` can be changed at runtime.
+- Commands are slash commands only and guild-only. There are no prefix commands.
+- The bot can start before Lavalink is up: nodes retry in the background. A rejected password fails at startup.
+- Do not construct `Player` directly. Use `await pool.join(voice_channel)` (or the cog's `music.pool`).
+- Search with `await player.search(query, source)` (on the player's own node) or `await pool.search(query, source)`. `source` is one of "youtube", "youtube_music", "soundcloud", "spotify". URLs are loaded as-is. The result is a `LoadResult` with `load_type` ("track", "playlist", "search", "empty", "error"), `tracks` and `playlist_name`.
+- `await player.enqueue(tracks)` queues tracks and starts playback if idle. Other `Player` methods: `skip`, `stop` (stays connected), `pause`, `resume`, `seek(ms)`, `set_volume(0-1000)`, `add_filter`, `remove_filter(name)`, `set_filters`, `clear_filters`, `disconnect`. State: `current`, `playing`, `paused`, `position` (ms), `volume`, `filters`, `queue`, `ended`.
+- `player.queue.loop` is a `LoopMode` ("off", "track", "queue"). `Queue` supports `add`, `remove(index)`, `shuffle`, `clear`, `len()`, iteration and indexing.
+- All `Player` methods are serialized per player. If Lavalink rejects a change, local state is unchanged and `LavalinkError` is raised. Actions on an ended player raise `PlayerNotConnected`.
+- Filters: `PRESETS["nightcore"]`, `Filter.speed(1.2)`, `Filter.pitch(0.9)`, `Filter.volume(0.8)`, `Filter.equalizer(name, description, {band: gain})`, or `Filter(name, description, lavalink_filters_payload)`. Names are lowercase `[a-z0-9_-]`, max 32 characters. Equalizer gains add up per band; other filter fields merge, and the newest wins.
+- Reusable checks for your own slash commands: `from dismusic.commands import requires_voice, requires_player, requires_playing`. Apply below `@app_commands.command()` together with `@app_commands.guild_only()`.
+- Errors: all derive from `dismusic.DismusicError`, and their messages are safe to show users. Check failures derive from `MusicCheckFailure` (also an `app_commands.CheckFailure`).
+- Events dispatched on the bot: on_dismusic_player_connect(player), on_dismusic_player_stop(player), on_dismusic_player_update(player), on_dismusic_track_start(player, track), on_dismusic_track_end(player, track, reason), on_dismusic_track_exception(player, track, exception), on_dismusic_track_stuck(player, track), on_dismusic_track_skip(player), on_dismusic_player_pause(player), on_dismusic_player_resume(player), on_dismusic_player_seek(player, old_ms, new_ms).
+- Player panel: one shared message per session, edited in place (`music.panels`). After mutating `player.queue` directly, call `music.panels.refresh(player)`.
+- Tunables (class attributes): `Player.idle_timeout` (seconds, default 300), `Player.max_queue_size` (default 1000, None for no limit), `PanelManager.refresh_delay` (seconds, default 1.0).
+
+## Docs
+
+- [Getting started](https://dismusic.readthedocs.io/en/latest/getting-started.html): install, run Lavalink, add the cog, sync commands
+- [Commands](https://dismusic.readthedocs.io/en/latest/commands.html): every slash command, its requirements and behaviour
+- [Player panel](https://dismusic.readthedocs.io/en/latest/panel.html): the shared player message, the private queue and filter views
+- [Filters](https://dismusic.readthedocs.io/en/latest/filters.html): presets, stacking rules, custom filters
+- [Configuration](https://dismusic.readthedocs.io/en/latest/configuration.html): nodes, choosing commands, player settings, plugins
+- [Events](https://dismusic.readthedocs.io/en/latest/events.html): every dispatched event and its arguments
+- [Custom commands](https://dismusic.readthedocs.io/en/latest/custom-commands.html): building on `Pool`, `Player`, `Queue` and the checks
+- [API reference](https://dismusic.readthedocs.io/en/latest/api.html): classes and functions
+
+## Optional
+
+- [Architecture](https://dismusic.readthedocs.io/en/latest/architecture.html): package layers, voice flow, reliability guarantees
+- [Changelog](https://dismusic.readthedocs.io/en/latest/changelog.html)
+- [Source](https://github.com/shahriyardx/dismusic)

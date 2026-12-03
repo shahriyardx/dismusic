@@ -2,29 +2,36 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## 2.1.0
+## 2.0.1
+
+Requires discord.py **2.6** or newer, for Components V2.
 
 ### Added
-- Audio filters: 23 presets (bass boost, nightcore, 8D, karaoke and more), plus custom speed and
-  pitch. They stack, stay on across tracks and survive Lavalink reconnects.
-- A `/filter` command group: `add`, `remove`, `clear`, `list`, `speed` and `pitch`. `/filter add`
-  searches presets by name or effect, so there is no limit on how many presets you register.
-- `Music(..., filters=...)` and `music.filter_presets` to extend or replace the presets.
-- `Player.add_filter`, `remove_filter`, `set_filters` and `clear_filters`, the `Filter` class and
-  `PRESETS` for use in code.
-- `/nowplaying` shows the active filters, and position tracking accounts for speed changes.
+- **Player panel.** One shared message per session, edited in place, with track details and Pause,
+  Skip, Queue and Filters controls. Queue and filters open as private views. Controls follow the
+  registered commands, and only listeners in the bot's channel can use them.
+- **Audio filters.** 23 presets that can be stacked, plus custom speed and pitch, under the `/filter`
+  group. `/filter add` searches presets by name or effect.
+- Customizable presets via `Music(..., filters=...)` and `music.filter_presets`.
+- `Player.search()`, `Player.ended` and the `on_dismusic_player_update` event.
+- `llms.txt` in the documentation.
+
+### Changed
+- `/nowplaying` moves the player panel to the current channel. `/queue` and `/filter list` open
+  private views.
+- Player actions run one at a time per guild. If Lavalink rejects a change, local state is left
+  unchanged.
 
 ### Fixed
-- The bot no longer fails to start when Lavalink is down. Nodes keep retrying in the background, and
-  commands reply "the music server is unavailable" until a node connects. A wrong password still fails
-  at startup.
-- Commands that call Lavalink now reply within Discord's 3-second window, even when Lavalink is slow.
-- Joining voice fails right away, instead of after a 30-second wait, when Lavalink rejects the voice
-  connection.
-- With the same song queued twice, a late "track ended" event from the first copy could skip the second.
-  Each play now carries its own ID.
-- Loading large playlists no longer hits the 15-second request timeout (it is now 60 seconds).
-- `/filter speed 1` and `/filter pitch 1` no longer say they reset a filter that wasn't on.
+- The bot starts even when Lavalink is unreachable. Nodes retry in the background.
+- A `/play` that finishes after the bot has left no longer affects a later session.
+- A rejected `/stop` or `/skip` no longer clears the queue.
+- Two filter changes made at the same time are both applied.
+- With the same song queued twice, a late end event no longer skips the second copy.
+- `/play` searches on the node that will play the result.
+- Commands acknowledge within Discord's 3-second window, even when Lavalink is slow.
+- Joining voice fails right away, instead of after a timeout, when Lavalink rejects the connection.
+- The timeout for loading large playlists is raised to 60 seconds.
 
 ## 2.0.0
 

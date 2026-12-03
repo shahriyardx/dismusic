@@ -4,7 +4,7 @@
 dismusic/
 ├── lavalink/     Lavalink v4 protocol: Node (websocket + REST), Track, LoadResult
 ├── playback/     Pool (nodes, join, search), Player (VoiceProtocol), Queue (loop logic)
-├── ui/           embeds and the queue paginator
+├── ui/           Components V2 panels (player, queue, filters) and formatting
 ├── commands/     the Music cog and reusable checks
 └── errors.py     DismusicError hierarchy
 ```

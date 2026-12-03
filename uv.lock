@@ -570,7 +570,7 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.9" },
-    { name = "discord-py", specifier = ">=2.5,<3" },
+    { name = "discord-py", specifier = ">=2.6,<3" },
 ]
 
 [package.metadata.requires-dev]

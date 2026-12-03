@@ -15,8 +15,8 @@ ephemeral messages. You can register only some of them; see
 | `/seek <seconds>` | Move forward, or backward with a negative number. | Something playing |
 | `/volume <0-100>` | Set the volume. | Same channel |
 | `/loop <off\|track\|queue>` | Set the loop mode. | Same channel |
-| `/nowplaying` | Show the current track. | Something playing |
-| `/queue` | Browse the queue with buttons. | Same channel |
+| `/nowplaying` | Move the player panel to this channel. | Same channel |
+| `/queue` | Browse the queue privately. | Same channel |
 | `/shuffle` | Shuffle the queue. | Same channel |
 | `/remove <position>` | Remove a track from the queue. | Same channel |
 | `/clear` | Clear the queue; keep the current track. | Same channel |
@@ -24,8 +24,8 @@ ephemeral messages. You can register only some of them; see
 
 ## Behaviour
 
-- **Announcements**: each new track is announced in the channel where playback started. Repeats under
-  track-loop are not announced.
+- **Player panel**: one shared message per session shows the current track and holds the controls. It
+  is edited in place rather than re-posted, see {doc}`panel`.
 - **Idle disconnect**: the player leaves after 5 minutes with nothing playing or no listeners
   (see {doc}`configuration`).
 - **Loop modes**: `track` repeats the current track, and `/skip` still moves on. `queue` sends finished tracks

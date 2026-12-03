@@ -7,6 +7,7 @@ dismusic dispatches these events on your bot. Listen with `@bot.listen()` or `@c
 | `on_dismusic_player_connect` | `player` | The bot joined a voice channel. |
 | `on_dismusic_player_stop` | `player` | The player disconnected for any reason, including kicks and idle timeouts. |
 | `on_dismusic_track_start` | `player, track` | A track started playing. |
+| `on_dismusic_player_update` | `player` | Player state changed: track, queue, pause, seek, volume or filters. The panel refreshes on it. |
 | `on_dismusic_track_end` | `player, track, reason` | A track ended. `reason` is Lavalink's: `finished`, `loadFailed`, `stopped`, `replaced` or `cleanup`. |
 | `on_dismusic_track_exception` | `player, track, exception` | A track errored. `exception` is Lavalink's exception object. |
 | `on_dismusic_track_stuck` | `player, track` | A track got stuck; the player moves on. |

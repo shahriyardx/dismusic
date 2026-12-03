@@ -3,7 +3,7 @@
 ## Requirements
 
 - Python 3.11+
-- discord.py 2.5+
+- discord.py 2.6+
 - A [Lavalink v4](https://lavalink.dev) server. The repository ships a ready-made Docker setup.
 
 ## Install

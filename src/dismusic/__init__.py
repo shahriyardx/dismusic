@@ -10,7 +10,7 @@ Layers, lowest first:
 
 from __future__ import annotations
 
-from discord.ext import commands
+from discord.ext.commands import Bot
 
 from ._version import __version__
 from .commands import Music
@@ -58,6 +58,6 @@ __all__ = [
 ]
 
 
-async def setup(bot: commands.Bot) -> None:
+async def setup(bot: Bot) -> None:
     """Extension entry point for ``await bot.load_extension("dismusic")``."""
     await bot.add_cog(Music(bot))

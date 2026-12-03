@@ -16,12 +16,15 @@ async def setup_hook(self):
 ```
 
 
+For AI assistants, a condensed guide is available at [`/llms.txt`](https://dismusic.readthedocs.io/en/latest/llms.txt).
+
 ```{toctree}
 :maxdepth: 2
 :caption: Guide
 
 getting-started
 commands
+panel
 filters
 configuration
 events

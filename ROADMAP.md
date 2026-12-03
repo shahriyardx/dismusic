@@ -8,7 +8,6 @@ Planned work, roughly in priority order. Each item lists why it matters and its 
 | Feature | Why | Size |
 |---|---|---|
 | **DJ permissions and vote-skip** | Stop any listener from skipping, stopping or clearing for everyone. An optional DJ role (plus Manage Channels and "alone with the bot") would gate the destructive commands, and everyone else gets `/voteskip`. | M |
-| **Player controls** | Buttons under the now-playing message (pause, skip, loop, stop) that update in place, instead of a new message per track. | M |
 | **`/search` picker** | Show the top 5 results in a select menu, so users pick the right version instead of getting the first hit. | S |
 | **Queue editing** | `/move`, `/skipto`, `/previous` (with play history) and `/replay`. | S |
 | **Autoplay** | When the queue runs out, keep playing related tracks (YouTube Mix or LavaSrc recommendations). Opt-in per guild. | M |
@@ -27,6 +26,7 @@ Planned work, roughly in priority order. Each item lists why it matters and its 
 
 ## Done
 
-- 2.1: 23 stackable audio filters, a `/filter` group with search, and a filter registry you can extend.
+- 2.0.1: shared player panel (Components V2), 23 stackable audio filters, a `/filter` group with
+  search, and a filter registry you can extend.
 - 2.0: discord.py 2.x rewrite with slash commands, a built-in Lavalink v4 client, and a choice of which
   commands to register.

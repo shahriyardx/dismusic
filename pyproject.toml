@@ -9,7 +9,7 @@ authors = [{ name = "Md Shahriyar Alam", email = "contact@shahriyar.dev" }]
 requires-python = ">=3.11"
 dependencies = [
     "aiohttp>=3.9",
-    "discord.py>=2.5,<3",
+    "discord.py>=2.6,<3",
 ]
 keywords = ["discord", "discord.py", "music", "music-bot", "lavalink", "slash-commands"]
 classifiers = [
@@ -66,6 +66,12 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
 strict = true
 packages = ["dismusic"]
 mypy_path = "src"
+
+[tool.basedpyright]
+# Resolve imports from uv's project environment.
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "standard"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

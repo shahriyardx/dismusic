@@ -40,7 +40,8 @@ intersphinx_mapping = {
 html_theme = "furo"  # light/dark follows the OS, with a toggle in the header
 html_title = f"dismusic {release}"
 html_static_path: list[str] = []
-exclude_patterns = ["_build", "_generated"]
+html_extra_path = ["_extra"]  # llms.txt, served at the site root
+exclude_patterns = ["_build", "_generated", "_extra"]
 html_theme_options = {
     "source_repository": "https://github.com/shahriyardx/dismusic",
     "source_branch": "main",

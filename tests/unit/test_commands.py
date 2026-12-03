@@ -1,4 +1,5 @@
 import asyncio
+from typing import Any
 
 import discord
 from discord.ext import commands
@@ -114,7 +115,7 @@ def test_filter_presets_are_per_cog() -> None:
     assert "bassboost" in Music(make_bot(), NODES).filter_presets
 
 
-def _autocomplete_interaction(active: dict | None = None):
+def _autocomplete_interaction(active: dict | None = None) -> Any:
     from types import SimpleNamespace
 
     from dismusic import Player
@@ -131,7 +132,7 @@ async def test_add_autocomplete_lists_first_25_then_searches() -> None:
 
     many = [*PRESETS.values(), *(Filter(f"custom-{i}", f"Custom {i}", {}) for i in range(30))]
     cog = Music(make_bot(), NODES, filters=many)
-    complete = cog._filter_preset_choices
+    complete: Any = cog._filter_preset_choices  # bound autocomplete callback
 
     empty = await complete(_autocomplete_interaction(), "")
     assert len(empty) == 25 and empty[0].value == "bassboost"

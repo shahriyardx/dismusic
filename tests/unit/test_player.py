@@ -3,64 +3,13 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
 from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from factories import make_track, track_payload
+from factories import end_event, make_track, track_payload
 
-from dismusic import LavalinkError, LoopMode, NothingIsPlaying, Player, Track
-
-
-class FakeNode:
-    def __init__(self) -> None:
-        self.players: dict[int, Any] = {}
-        self.updates: list[dict[str, Any]] = []
-        self.destroyed: list[int] = []
-        self.fail = False
-
-    async def update_player(self, guild_id: int, payload: dict[str, Any]) -> None:
-        await asyncio.sleep(0)  # yield like a real request would
-        if self.fail:
-            raise LavalinkError("down")
-        self.updates.append(payload)
-
-    async def destroy_player(self, guild_id: int) -> None:
-        self.destroyed.append(guild_id)
-
-    @property
-    def played(self) -> list[str | None]:
-        return [u["track"]["encoded"] for u in self.updates if "track" in u]
-
-
-def end_event(track: Track, reason: str) -> dict[str, Any]:
-    return {"type": "TrackEndEvent", "track": track_payload(track.identifier), "reason": reason}
-
-
-@pytest.fixture
-async def env() -> AsyncIterator[SimpleNamespace]:
-    events: list[tuple[Any, ...]] = []
-
-    async def change_voice_state(**kwargs: Any) -> None:
-        pass
-
-    guild = SimpleNamespace(id=1, get_channel=lambda _: None, change_voice_state=change_voice_state)
-    channel = SimpleNamespace(
-        guild=guild,
-        members=[SimpleNamespace(bot=False)],
-        _get_voice_client_key=lambda: (1, "guild_id"),
-    )
-    client = SimpleNamespace(
-        dispatch=lambda *args: events.append(args),
-        _connection=SimpleNamespace(_remove_voice_client=lambda _: None),
-    )
-    node = FakeNode()
-    player = Player(client, channel, node=node)  # type: ignore[arg-type]
-    player.idle_timeout = 3600
-    yield SimpleNamespace(player=player, node=node, events=events)
-    if player._idle_task:
-        player._idle_task.cancel()
+from dismusic import LavalinkError, LoopMode, NothingIsPlaying
 
 
 async def test_enqueue_plays_then_advances_and_stops(env) -> None:
@@ -116,7 +65,7 @@ async def test_stuck_track_moves_on(env) -> None:
     await env.player.enqueue([a, b])
     await env.player._on_event({"type": "TrackStuckEvent", "track": track_payload("a")})
     assert env.player.current == b
-    assert env.events[-1][0] == "dismusic_track_stuck"
+    assert "dismusic_track_stuck" in [e[0] for e in env.events]
 
 
 async def test_failed_play_does_not_leave_player_busy(env) -> None:
@@ -257,3 +206,80 @@ async def test_voice_handoff_failure_fails_connect_fast(env) -> None:
         await asyncio.wait_for(connecting, 1)  # not the 30 s timeout
     assert not env.player.connected
     assert 1 not in env.node.players  # torn down
+
+
+async def test_stale_command_cannot_touch_a_destroyed_player(env) -> None:
+    """Plan #1: /play's search returns after /leave; the old player must send nothing."""
+    from dismusic import PlayerNotConnected
+
+    await env.player.disconnect()
+    sent = len(env.node.updates)
+    with pytest.raises(PlayerNotConnected):
+        await env.player.enqueue([make_track("a")])
+    for action in (env.player.pause, env.player.skip, env.player.stop, env.player.clear_filters):
+        with pytest.raises(PlayerNotConnected):
+            await action()
+    assert len(env.node.updates) == sent
+
+
+async def test_rejected_stop_keeps_queue_and_track(env) -> None:
+    """Plan #2: local state only changes after Lavalink accepts the stop."""
+    a, b = make_track("a"), make_track("b")
+    await env.player.enqueue([a, b])
+    env.node.fail = True
+    with pytest.raises(LavalinkError):
+        await env.player.stop()
+    assert env.player.current is a and list(env.player.queue) == [b]
+    env.node.fail = False
+    await env.player.stop()  # retry works
+    assert not env.player.playing and not env.player.queue
+
+
+async def test_rejected_skip_and_enqueue_roll_back(env) -> None:
+    a, b, c = make_track("a"), make_track("b"), make_track("c")
+    await env.player.enqueue([a, b])
+    env.node.fail = True
+    with pytest.raises(LavalinkError):
+        await env.player.skip()
+    assert env.player.current is a and list(env.player.queue) == [b]
+    assert await env.player.enqueue([c]) == 1  # already playing: queued without a request
+    assert list(env.player.queue) == [b, c]
+
+
+async def test_rejected_first_play_queues_nothing(env) -> None:
+    env.node.fail = True
+    with pytest.raises(LavalinkError):
+        await env.player.enqueue([make_track("a"), make_track("b")])
+    assert not env.player.playing and not env.player.queue
+
+
+async def test_concurrent_filter_changes_both_apply(env) -> None:
+    """Plan #4: two listeners adding different filters at once keep both."""
+    from dismusic import PRESETS
+
+    await asyncio.gather(
+        env.player.add_filter(PRESETS["8d"]), env.player.add_filter(PRESETS["soft"])
+    )
+    assert set(env.player.filters) == {"8d", "soft"}
+    assert {"rotation", "lowPass"} <= set(env.node.updates[-1]["filters"])
+
+
+async def test_failed_auto_advance_does_not_show_stale_track(env) -> None:
+    a, b = make_track("a"), make_track("b")
+    await env.player.enqueue([a, b])
+    env.node.fail = True
+    await env.player._on_event(end_event(a, "finished"))
+    assert env.player.current is None and list(env.player.queue) == [b]
+
+
+async def test_search_uses_the_players_node(env) -> None:
+    """Plan #6: search on the node that will play the result."""
+    calls: list[str] = []
+
+    async def load_tracks(identifier: str) -> Any:
+        calls.append(identifier)
+        return "result"
+
+    env.node.load_tracks = load_tracks
+    assert await env.player.search("lofi", "spotify") == "result"
+    assert calls == ["spsearch:lofi"]

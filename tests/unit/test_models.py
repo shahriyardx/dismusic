@@ -1,7 +1,7 @@
 from factories import track_payload
 
-from dismusic.lavalink import LoadResult, Track, build_identifier
-from dismusic.ui import format_duration, queue_embed
+from dismusic.lavalink import LoadResult, build_identifier
+from dismusic.ui import format_duration
 
 
 def test_track_result() -> None:
@@ -43,14 +43,6 @@ def test_format_duration() -> None:
     assert format_duration(0) == "0:00"
     assert format_duration(65_000) == "1:05"
     assert format_duration(3_600_000 + 61_000) == "1:01:01"
-
-
-def test_queue_embed_pages() -> None:
-    tracks = [Track.from_payload(track_payload(str(i))) for i in range(23)]
-    first, last = queue_embed(tracks, 0), queue_embed(tracks, 2)
-    assert first.description is not None and first.description.count("\n") == 9
-    assert last.description is not None and last.description.startswith("`21.`")
-    assert last.footer.text is not None and last.footer.text.startswith("Page 3/3 · 23 tracks")
 
 
 def test_build_identifier() -> None:

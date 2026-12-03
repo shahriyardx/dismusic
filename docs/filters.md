@@ -11,7 +11,7 @@ Lavalink reconnects**.
 | `/filter add <preset>` | Apply a preset on top of the active filters. Search by name or effect. |
 | `/filter remove <name>` | Remove one active filter. Autocompletes from the active filters. |
 | `/filter clear` | Remove every filter. |
-| `/filter list` | Show the active filters and every preset (only you see the reply). |
+| `/filter list` | Open the filter panel (only you see it). |
 | `/filter speed <0.25-3.0>` | Change tempo, keeping pitch. `1.0` resets it. |
 | `/filter pitch <0.25-3.0>` | Change pitch, keeping tempo. `1.0` resets it. |
 
