@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from typing import cast
 
 import discord
@@ -29,14 +29,38 @@ class Music(commands.Cog):
     """Slash-command music player backed by Lavalink.
 
     Either pass ``nodes`` or set ``bot.lavalink_nodes`` (a list of ``Node`` kwargs) before loading.
+
+    Register a subset of commands with ``commands`` (only these) or ``exclude`` (all but these),
+    using names from :attr:`COMMAND_NAMES`::
+
+        Music(bot, nodes, commands={"play", "skip", "queue", "leave"})
+        Music(bot, nodes, exclude={"volume", "seek"})
     """
 
-    def __init__(self, bot: commands.Bot, nodes: Iterable[Node] | None = None) -> None:
+    #: Names of every slash command this cog provides.
+    COMMAND_NAMES: frozenset[str]
+
+    def __init__(
+        self,
+        bot: commands.Bot,
+        nodes: Iterable[Node] | None = None,
+        *,
+        commands: Collection[str] | None = None,
+        exclude: Collection[str] = (),
+    ) -> None:
         self.bot = bot
         if nodes is None:
             configs = getattr(bot, "lavalink_nodes", [])
             nodes = [Node(**config) for config in configs]
         self.pool = Pool(bot, nodes)
+
+        enabled = self.COMMAND_NAMES if commands is None else frozenset(commands)
+        unknown = (enabled | frozenset(exclude)) - self.COMMAND_NAMES
+        if unknown:
+            raise ValueError(f"Unknown dismusic commands: {', '.join(sorted(unknown))}")
+        enabled -= frozenset(exclude)
+        # discord.py copies these per instance and registers only what's left here.
+        self.__cog_app_commands__ = [c for c in self.__cog_app_commands__ if c.name in enabled]
 
     async def cog_load(self) -> None:
         await self.pool.connect()
@@ -280,6 +304,9 @@ class Music(commands.Cog):
         player = self.pool.get_player(member.guild)
         if player and player.channel in (before.channel, after.channel):
             player.refresh_idle_timer()
+
+
+Music.COMMAND_NAMES = frozenset(c.name for c in Music.__cog_app_commands__)
 
 
 def _queued_message(tracks: list[Track], added: int, playlist: str | None) -> str:

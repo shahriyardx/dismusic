@@ -1,7 +1,8 @@
 # Commands
 
 All commands are guild-only. Preconditions are checked before a command runs, and failures are sent as
-ephemeral messages.
+ephemeral messages. You can register only some of them; see
+{doc}`configuration`.
 
 | Command | Description | Requires |
 |---|---|---|
